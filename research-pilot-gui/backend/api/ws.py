@@ -128,6 +128,16 @@ Paper abstract: {abstract}
 Return ONLY valid JSON, no markdown:
 {{"method": "exact method from list", "problem": "exact problem from list"}}"""
 
+QUERY_VALIDATE_PROMPT = """\
+Is "{domain}" a valid, specific research domain for an academic literature search?
+A valid domain: names a real field, sub-field, or technical problem area.
+Invalid: too vague ("technology"), nonsensical, gibberish, or single random words.
+
+Return ONLY valid JSON, no markdown:
+{{"valid": true, "suggestion": ""}}
+or
+{{"valid": false, "suggestion": "Did you mean: <specific suggestion>?"}}"""
+
 # Per-gap idea prompt — called once per gap with injected neighbour paper titles
 IDEA_PROMPT = """\
 You are a PhD advisor identifying a novel research opportunity.
@@ -189,10 +199,13 @@ def _score_paper(paper):
 
 
 def _paper_dict(paper):
-    """Serialize Paper to JSON-safe dict."""
+    """Serialize Paper to JSON-safe dict with computed source URLs."""
     d = asdict(paper)
     d["domain"] = paper.domain.value
     d["discovered_at"] = paper.discovered_at.isoformat()
+    # Computed source URLs for clickable links in UI
+    d["arxiv_url"] = f"https://arxiv.org/abs/{paper.arxiv_id}" if paper.arxiv_id else None
+    d["s2_url"] = f"https://www.semanticscholar.org/paper/{paper.semantic_scholar_id}" if paper.semantic_scholar_id else None
     return d
 
 
@@ -480,6 +493,31 @@ async def _handle_scout(ws: WebSocket, domain: str, topics: list[str]):
         await ws.send_json({"type": "done", "data": None})
         return
 
+    # Helper: emit a structured log line for the terminal log panel
+    async def _log(level: str, msg: str):
+        """level: 'success' | 'info' | 'warn' | 'error' | 'debug'"""
+        await ws.send_json({"type": "log", "data": {"level": level, "message": msg}})
+
+    # --- Query validation pre-check ---
+    try:
+        val_text, _ = await chat(
+            "scout",
+            QUERY_VALIDATE_PROMPT.format(domain=domain),
+            system="Return only valid JSON.",
+            max_tokens=200,
+        )
+        val = _parse_json(val_text, {"valid": True, "suggestion": ""})
+        if isinstance(val, dict) and not val.get("valid", True):
+            suggestion = val.get("suggestion", "")
+            await ws.send_json({"type": "validation_error", "data": {
+                "message": f'"{domain}" doesn\'t look like a valid research domain.',
+                "suggestion": suggestion,
+            }})
+            await ws.send_json({"type": "done", "data": None})
+            return
+    except Exception:
+        pass  # Validation failure is non-fatal — proceed anyway
+
     topics_str = ", ".join(topics) if topics else "general"
 
     async def _send_stage(step: int, label: str):
@@ -518,6 +556,7 @@ async def _handle_scout(ws: WebSocket, domain: str, topics: list[str]):
     if not queries:
         queries = [domain]
     await ws.send_json({"type": "queries", "data": queries})
+    await _log("info", f"[Stage 1] Expanded to {len(queries)} queries")
 
     # -------------------------------------------------------------------------
     # Stage 2 — Paper collection (ALL 12 queries × 2 sources, target 100-200)
@@ -526,22 +565,31 @@ async def _handle_scout(ws: WebSocket, domain: str, topics: list[str]):
     await ws.send_json({"type": "status", "data": "Searching papers across all queries..."})
     all_papers: list = []
     seen_ids: set[str] = set()
+    raw_counter = [0]  # total papers seen before dedup (includes duplicates)
 
     async def search_query(q: str, adapter, source_name: str):
+        await _log("info", f"[Stage 2] Querying {source_name}: {q[:50]}")
         try:
             papers = await adapter.search(q, max_results=20, year_from=2019)
             added = 0
             for p in papers:
                 uid = p.unique_id()
+                raw_counter[0] += 1
                 if uid not in seen_ids:
                     seen_ids.add(uid)
                     _score_paper(p)
                     all_papers.append(p)
-                    await ws.send_json({"type": "paper", "data": _paper_dict(p)})
+                    await ws.send_json({"type": "paper_found", "data": _paper_dict(p)})
+                    await ws.send_json({"type": "pipeline_counter", "data": {
+                        "raw": raw_counter[0],
+                        "unique": len(all_papers),
+                        "classified": 0,
+                    }})
                     added += 1
             await ws.send_json({"type": "progress", "data": {
                 "found": added, "source": source_name, "query": q,
             }})
+            await _log("success", f"[Stage 2] {source_name}: +{added} unique (total: {len(all_papers)})")
         except Exception as e:
             await ws.send_json({"type": "error", "data": f"Search failed ({source_name}/{q[:30]}): {e}"})
 
@@ -598,6 +646,16 @@ async def _handle_scout(ws: WebSocket, domain: str, topics: list[str]):
 
     await ws.send_json({"type": "taxonomy", "data": {"methods": methods_list, "problems": problems_list}})
 
+    # Send empty grid so frontend can start rendering immediately
+    await ws.send_json({"type": "matrix_init", "data": {
+        "methods": methods_list,
+        "problems": problems_list,
+    }})
+    await _log("success", f"[Stage 3] Taxonomy: {len(methods_list)} methods × {len(problems_list)} problems")
+
+    # Initialize matrix here so Stage 4 builds it incrementally
+    live_matrix = GapMatrix()
+
     # -------------------------------------------------------------------------
     # Stage 4 — Classification (batched, 10 per call, with retry)
     # -------------------------------------------------------------------------
@@ -639,12 +697,32 @@ async def _handle_scout(ws: WebSocket, domain: str, topics: list[str]):
                     idx = item.get("id", -1)
                     if 0 <= idx < len(batch):
                         paper = batch[idx]
-                        method = item.get("method", "other")
-                        problem = item.get("problem", "other")
-                        if method and method != "other":
+                        method = item.get("method", "")
+                        problem = item.get("problem", "")
+                        method_valid = method in methods_list
+                        problem_valid = problem in problems_list
+                        if method_valid:
                             paper.methods = [method]
-                        if problem and problem != "other":
+                        if problem_valid:
                             paper.problems = [problem]
+                        # Build matrix incrementally — emit matrix_update per classified cell
+                        if paper.methods and paper.problems:
+                            live_matrix.add_paper(paper)
+                            cell_count = live_matrix.to_2d_summary().get(
+                                (paper.methods[0], paper.problems[0]), 0
+                            )
+                            await ws.send_json({"type": "matrix_update", "data": {
+                                "method": paper.methods[0],
+                                "problem": paper.problems[0],
+                                "count": cell_count,
+                            }})
+                        # Emit classified message for live classification stream
+                        await ws.send_json({"type": "classified", "data": {
+                            "title": paper.title,
+                            "method": method if method_valid else None,
+                            "problem": problem if problem_valid else None,
+                            "straggler": not method_valid or not problem_valid,
+                        }})
         except Exception as e:
             await ws.send_json({"type": "error", "data": f"Classification batch failed: {e}"})
 
@@ -652,6 +730,13 @@ async def _handle_scout(ws: WebSocket, domain: str, topics: list[str]):
         await ws.send_json({"type": "classification_progress", "data": {
             "done": total_classified, "total": len(all_papers),
         }})
+        classified_so_far = sum(1 for p in all_papers[:batch_start + len(batch)] if p.methods and p.problems)
+        await ws.send_json({"type": "pipeline_counter", "data": {
+            "raw": raw_counter[0],
+            "unique": len(all_papers),
+            "classified": classified_so_far,
+        }})
+        await _log("info", f"[Stage 4] Classified {total_classified}/{len(all_papers)} papers")
 
     # --- Straggler re-classification: papers that got no method/problem ---
     stragglers = [p for p in all_papers if not p.methods or not p.problems]
@@ -687,14 +772,11 @@ async def _handle_scout(ws: WebSocket, domain: str, topics: list[str]):
     await _send_stage(5, "Gap Matrix")
     await ws.send_json({"type": "status", "data": "Building gap matrix..."})
 
-    matrix = GapMatrix()
-    for paper in all_papers:
-        if paper.methods or paper.problems:
-            matrix.add_paper(paper)
-
-    summary_2d = matrix.to_2d_summary()
-    all_methods = sorted(matrix.methods)
-    all_problems = sorted(matrix.problems)
+    # Use matrix built incrementally during Stage 4 (cells already filled in real-time)
+    summary_2d = live_matrix.to_2d_summary()
+    all_methods = sorted(live_matrix.methods)
+    all_problems = sorted(live_matrix.problems)
+    matrix = live_matrix  # keep variable name for downstream code
 
     cells = []
     for method in all_methods:
@@ -707,6 +789,7 @@ async def _handle_scout(ws: WebSocket, domain: str, topics: list[str]):
         "problems": all_problems,
         "cells": cells,
     }})
+    await _log("success", f"[Stage 5] Gap matrix: {len(all_methods)}×{len(all_problems)}, {sum(1 for c in cells if c['count']==0)} gaps found")
 
     # -------------------------------------------------------------------------
     # Stage 6 — Trend detection (year-based math)
@@ -714,6 +797,19 @@ async def _handle_scout(ws: WebSocket, domain: str, topics: list[str]):
     await _send_stage(6, "Trend Detection")
     await ws.send_json({"type": "status", "data": "Detecting trends..."})
     trends = detect_trends(all_papers)
+
+    # Build method → sample papers index for trend badge links
+    method_papers: dict[str, list[dict]] = {}
+    for p in all_papers:
+        for m in p.methods:
+            method_papers.setdefault(m, [])
+            if len(method_papers[m]) < 3:
+                method_papers[m].append({
+                    "title": p.title,
+                    "arxiv_url": f"https://arxiv.org/abs/{p.arxiv_id}" if p.arxiv_id else None,
+                    "s2_url": f"https://www.semanticscholar.org/paper/{p.semantic_scholar_id}" if p.semantic_scholar_id else None,
+                })
+
     trend_data = [
         {
             "topic": t["topic"],
@@ -721,10 +817,12 @@ async def _handle_scout(ws: WebSocket, domain: str, topics: list[str]):
             "acceleration": t["acceleration"],
             "total_papers": t["total_papers"],
             "avg_citations": t["avg_citations"],
+            "sample_papers": method_papers.get(t["topic"].replace("method:", ""), []),
         }
         for t in trends[:15]
     ]
     await ws.send_json({"type": "trends", "data": trend_data})
+    await _log("success", f"[Stage 6] {len(trend_data)} trends detected")
 
     # -------------------------------------------------------------------------
     # Stage 7 — Per-gap idea generation (one LLM call per gap, max 5)
@@ -799,6 +897,7 @@ async def _handle_scout(ws: WebSocket, domain: str, topics: list[str]):
     ideas_raw.sort(key=lambda x: x.get("composite", 0), reverse=True)
     for rank, idea in enumerate(ideas_raw, 1):
         idea["rank"] = rank
+    await _log("success", f"[Stage 7] Generated {len(ideas_raw)} ideas")
 
     # --- Persist scout event ---
     event_id = str(uuid.uuid4())[:8]
