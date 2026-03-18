@@ -446,14 +446,15 @@ async def _handle_code(ws: WebSocket, task: str):
 
 async def _handle_scout(ws: WebSocket, domain: str, topics: list[str]):
     """
-    Discovery pipeline:
-    1. Query expansion (LLM)
-    2. Taxonomy generation (LLM)
-    3. Paper search (S2 + arXiv, top 3 queries)
-    4. Batch classification (LLM)
-    5. Gap matrix construction (local)
-    6. Trend detection (local)
-    7. Idea brief generation (LLM)
+    7-stage discovery pipeline — PhD-level research gap finder.
+
+    Stage 1: Query expansion → 12 typed queries via LLM
+    Stage 2: Paper collection → all 12 queries × S2 + arXiv, parallel
+    Stage 3: Taxonomy → data-driven from real papers (LLM)
+    Stage 4: Classification → batch LLM, 10 papers per call
+    Stage 5: Gap matrix → math only
+    Stage 6: Trend detection → year-based math
+    Stage 7: Idea generation → one LLM call per gap (max 5)
     """
     if not domain.strip():
         await ws.send_json({"type": "error", "data": "Domain cannot be empty"})
@@ -462,44 +463,49 @@ async def _handle_scout(ws: WebSocket, domain: str, topics: list[str]):
 
     topics_str = ", ".join(topics) if topics else "general"
 
-    # --- Step 1: Query expansion ---
+    async def _send_stage(step: int, label: str):
+        await ws.send_json({"type": "stage", "data": {"step": step, "label": label}})
+
+    # -------------------------------------------------------------------------
+    # Stage 1 — Query expansion (12 queries with typed structure)
+    # -------------------------------------------------------------------------
+    await _send_stage(1, "Query Expansion")
     await ws.send_json({"type": "status", "data": "Expanding search queries..."})
+
+    queries: list[str] = []
     try:
         queries_text, _ = await chat(
             "scout",
             QUERY_EXPANSION_PROMPT.format(domain=domain, topics_str=topics_str),
             system="You are a research search expert. Return only valid JSON.",
+            max_tokens=800,
         )
-        queries: list[str] = _parse_json(queries_text, [domain])
-        if not isinstance(queries, list):
-            queries = [domain]
+        queries = _parse_json(queries_text, [])
+        if not isinstance(queries, list) or len(queries) < 4:
+            # Retry once with explicit instruction
+            retry_text, _ = await chat(
+                "scout",
+                "Your previous response was not valid JSON. Return ONLY the JSON array, nothing else.\n\n"
+                + QUERY_EXPANSION_PROMPT.format(domain=domain, topics_str=topics_str),
+                system="Return only valid JSON.",
+                max_tokens=800,
+            )
+            queries = _parse_json(retry_text, [domain])
     except Exception as e:
-        queries = [domain] + topics[:2]
+        queries = [domain] + topics[:3]
         await ws.send_json({"type": "error", "data": f"Query expansion failed: {e}"})
 
-    await ws.send_json({"type": "queries", "data": queries[:8]})
+    queries = [q for q in queries if isinstance(q, str)][:12]
+    if not queries:
+        queries = [domain]
+    await ws.send_json({"type": "queries", "data": queries})
 
-    # --- Step 2: Taxonomy ---
-    await ws.send_json({"type": "status", "data": "Generating domain taxonomy..."})
-    try:
-        taxonomy_text, _ = await chat(
-            "scout",
-            TAXONOMY_PROMPT.format(domain=domain, topics_str=topics_str),
-            system="You are a research taxonomy expert. Return only valid JSON.",
-        )
-        taxonomy = _parse_json(taxonomy_text, {"methods": [], "problems": []})
-        methods_list: list[str] = taxonomy.get("methods", [])[:12]
-        problems_list: list[str] = taxonomy.get("problems", [])[:12]
-    except Exception as e:
-        methods_list = ["deep learning", "machine learning", "statistical analysis"]
-        problems_list = ["classification", "detection", "prediction"]
-        await ws.send_json({"type": "error", "data": f"Taxonomy generation failed: {e}"})
-
-    await ws.send_json({"type": "taxonomy", "data": {"methods": methods_list, "problems": problems_list}})
-
-    # --- Step 3: Paper search (top 3 queries, 2 sources each) ---
-    await ws.send_json({"type": "status", "data": "Searching papers..."})
-    all_papers = []
+    # -------------------------------------------------------------------------
+    # Stage 2 — Paper collection (ALL 12 queries × 2 sources, target 100-200)
+    # -------------------------------------------------------------------------
+    await _send_stage(2, "Collecting Papers")
+    await ws.send_json({"type": "status", "data": "Searching papers across all queries..."})
+    all_papers: list = []
     seen_ids: set[str] = set()
 
     async def search_query(q: str, adapter, source_name: str):
@@ -518,26 +524,68 @@ async def _handle_scout(ws: WebSocket, domain: str, topics: list[str]):
                 "found": added, "source": source_name, "query": q,
             }})
         except Exception as e:
-            await ws.send_json({"type": "error", "data": f"Search failed ({source_name}): {e}"})
+            await ws.send_json({"type": "error", "data": f"Search failed ({source_name}/{q[:30]}): {e}"})
 
+    # Search ALL 12 queries × 2 sources in parallel
     search_tasks = []
-    for q in queries[:3]:
+    for q in queries:
         search_tasks.append(search_query(q, SemanticScholarAdapter(), "Semantic Scholar"))
         search_tasks.append(search_query(q, ArxivAdapter(), "arXiv"))
-
     await asyncio.gather(*search_tasks)
+
     await ws.send_json({"type": "status", "data": f"Found {len(all_papers)} unique papers"})
 
     if not all_papers:
         await ws.send_json({"type": "done", "data": {"total": 0}})
         return
 
-    # --- Step 4: Classify papers into methods/problems ---
-    await ws.send_json({"type": "status", "data": "Classifying papers..."})
+    # -------------------------------------------------------------------------
+    # Stage 3 — Taxonomy (TEMPORARY placeholder — Task 5 will replace this)
+    # -------------------------------------------------------------------------
+    await _send_stage(3, "Building Taxonomy")
+    await ws.send_json({"type": "status", "data": "Generating domain taxonomy from papers..."})
+    methods_list: list[str] = []
+    problems_list: list[str] = []
+    try:
+        taxonomy_text, _ = await chat(
+            "scout",
+            TAXONOMY_PROMPT.format(
+                n=len(all_papers),
+                domain=domain,
+                papers_text="\n".join(f"- {p.title}: {p.abstract[:150]}" for p in all_papers[:80]),
+            ),
+            system="You are a research taxonomy expert. Return only valid JSON.",
+            max_tokens=1000,
+        )
+        taxonomy = _parse_json(taxonomy_text, {"methods": [], "problems": []})
+        if not isinstance(taxonomy, dict) or not taxonomy.get("methods"):
+            retry_text, _ = await chat(
+                "scout",
+                "Your previous response was not valid JSON. Return ONLY the JSON object, nothing else.\n\n"
+                + TAXONOMY_PROMPT.format(
+                    n=len(all_papers), domain=domain,
+                    papers_text="\n".join(f"- {p.title}: {p.abstract[:150]}" for p in all_papers[:80]),
+                ),
+                system="Return only valid JSON.",
+                max_tokens=1000,
+            )
+            taxonomy = _parse_json(retry_text, {"methods": [], "problems": []})
+        methods_list = taxonomy.get("methods", [])[:8]
+        problems_list = taxonomy.get("problems", [])[:8]
+    except Exception as e:
+        methods_list = ["deep learning approach", "statistical detection", "rule-based analysis"]
+        problems_list = ["evasion attacks", "false positive reduction", "dataset imbalance"]
+        await ws.send_json({"type": "error", "data": f"Taxonomy generation failed: {e}"})
+
+    await ws.send_json({"type": "taxonomy", "data": {"methods": methods_list, "problems": problems_list}})
+
+    # -------------------------------------------------------------------------
+    # Stage 4 — Classification (batched, 10 per call, with retry)
+    # -------------------------------------------------------------------------
+    await _send_stage(4, "Classifying Papers")
+    await ws.send_json({"type": "status", "data": "Classifying papers into taxonomy..."})
     methods_str = ", ".join(f'"{m}"' for m in methods_list)
     problems_str = ", ".join(f'"{p}"' for p in problems_list)
-
-    # Process in batches of 10
     batch_size = 10
     total_classified = 0
 
@@ -547,27 +595,36 @@ async def _handle_scout(ws: WebSocket, domain: str, topics: list[str]):
             {"id": i, "title": p.title, "abstract": p.abstract[:300]}
             for i, p in enumerate(batch)
         ]
+        classify_prompt = BATCH_CLASSIFY_PROMPT.format(
+            methods_str=methods_str,
+            problems_str=problems_str,
+            papers_json=json.dumps(papers_for_prompt, indent=2),
+        )
         try:
             classify_text, _ = await chat(
-                "scout",
-                BATCH_CLASSIFY_PROMPT.format(
-                    methods_str=methods_str,
-                    problems_str=problems_str,
-                    papers_json=json.dumps(papers_for_prompt, indent=2),
-                ),
+                "scout", classify_prompt,
                 system="You are a research classifier. Return only valid JSON arrays.",
+                max_tokens=600,
             )
             classifications = _parse_json(classify_text, [])
+            if not isinstance(classifications, list):
+                retry_text, _ = await chat(
+                    "scout",
+                    "Your previous response was not valid JSON. Return ONLY the JSON array, nothing else.\n\n" + classify_prompt,
+                    system="Return only valid JSON.",
+                    max_tokens=600,
+                )
+                classifications = _parse_json(retry_text, [])
             if isinstance(classifications, list):
                 for item in classifications:
                     idx = item.get("id", -1)
                     if 0 <= idx < len(batch):
                         paper = batch[idx]
-                        method = item.get("method", "unspecified")
-                        problem = item.get("problem", "unspecified")
-                        if method and method not in paper.methods:
+                        method = item.get("method", "other")
+                        problem = item.get("problem", "other")
+                        if method and method != "other":
                             paper.methods = [method]
-                        if problem and problem not in paper.problems:
+                        if problem and problem != "other":
                             paper.problems = [problem]
         except Exception as e:
             await ws.send_json({"type": "error", "data": f"Classification batch failed: {e}"})
@@ -577,9 +634,12 @@ async def _handle_scout(ws: WebSocket, domain: str, topics: list[str]):
             "done": total_classified, "total": len(all_papers),
         }})
 
+    # -------------------------------------------------------------------------
+    # Stage 5 — Gap matrix (math only)
+    # -------------------------------------------------------------------------
+    await _send_stage(5, "Gap Matrix")
     await ws.send_json({"type": "status", "data": "Building gap matrix..."})
 
-    # --- Step 5: Build gap matrix ---
     matrix = GapMatrix()
     for paper in all_papers:
         if paper.methods or paper.problems:
@@ -589,7 +649,6 @@ async def _handle_scout(ws: WebSocket, domain: str, topics: list[str]):
     all_methods = sorted(matrix.methods)
     all_problems = sorted(matrix.problems)
 
-    # Build flat cells array for frontend heatmap
     cells = []
     for method in all_methods:
         for problem in all_problems:
@@ -602,7 +661,10 @@ async def _handle_scout(ws: WebSocket, domain: str, topics: list[str]):
         "cells": cells,
     }})
 
-    # --- Step 6: Trend detection ---
+    # -------------------------------------------------------------------------
+    # Stage 6 — Trend detection (year-based math)
+    # -------------------------------------------------------------------------
+    await _send_stage(6, "Trend Detection")
     await ws.send_json({"type": "status", "data": "Detecting trends..."})
     trends = detect_trends(all_papers)
     trend_data = [
@@ -617,49 +679,81 @@ async def _handle_scout(ws: WebSocket, domain: str, topics: list[str]):
     ]
     await ws.send_json({"type": "trends", "data": trend_data})
 
-    # --- Step 7: Idea briefs (top 5 gaps) ---
+    # -------------------------------------------------------------------------
+    # Stage 7 — Per-gap idea generation (one LLM call per gap, max 5)
+    # -------------------------------------------------------------------------
+    await _send_stage(7, "Generating Ideas")
     await ws.send_json({"type": "status", "data": "Scoring gaps and generating ideas..."})
+
     gaps = matrix.find_gaps(min_adjacent_occupied=1)
     scored_gaps = score_gaps(gaps, all_papers, matrix)[:5]
-    ideas_raw: list = []
 
-    if scored_gaps:
-        gaps_for_prompt = [
-            {
-                "rank": i + 1,
-                "method": g.method,
-                "problem": g.problem,
-                "novelty": round(g.novelty_score, 2),
-                "feasibility": round(g.feasibility_score, 2),
-                "impact": round(g.impact_score, 2),
-            }
-            for i, g in enumerate(scored_gaps)
-        ]
+    # Build cell → paper titles index for adjacent paper lookup
+    cell_titles: dict[tuple[str, str], list[str]] = {}
+    for paper in all_papers:
+        for m in paper.methods:
+            for prob in paper.problems:
+                key = (m, prob)
+                cell_titles.setdefault(key, [])
+                if paper.title not in cell_titles[key]:
+                    cell_titles[key].append(paper.title)
+
+    ideas_raw: list[dict] = []
+
+    for i, gap in enumerate(scored_gaps):
+        # Find adjacent paper titles: same method OR same problem, different cell
+        adjacent: list[str] = []
+        for (m, prob), titles in cell_titles.items():
+            if (m == gap.method or prob == gap.problem) and not (m == gap.method and prob == gap.problem):
+                adjacent.extend(titles[:2])
+        adjacent = list(dict.fromkeys(adjacent))[:5]
+        adjacent_str = "\n".join(f"- {t}" for t in adjacent) if adjacent else "- (no adjacent papers found)"
+
+        idea_prompt_text = IDEA_PROMPT.format(
+            method=gap.method,
+            problem=gap.problem,
+            adjacent_papers=adjacent_str,
+        )
         try:
-            ideas_text, _ = await chat(
-                "scout",
-                IDEAS_PROMPT.format(
-                    n=len(scored_gaps),
-                    domain=domain,
-                    gaps_json=json.dumps(gaps_for_prompt, indent=2),
-                ),
-                system="You are a research ideation expert. Return only valid JSON.",
+            idea_text, _ = await chat(
+                "scout", idea_prompt_text,
+                system="You are a PhD advisor generating research ideas. Return only valid JSON.",
+                max_tokens=2000,
             )
-            ideas_raw = _parse_json(ideas_text, [])
-            if isinstance(ideas_raw, list):
-                for i, idea_data in enumerate(ideas_raw):
-                    # Merge scores from our scorer
-                    if i < len(scored_gaps):
-                        g = scored_gaps[i]
-                        idea_data["novelty"] = round(g.novelty_score, 2)
-                        idea_data["feasibility"] = round(g.feasibility_score, 2)
-                        idea_data["impact"] = round(g.impact_score, 2)
-                        idea_data["composite"] = round(g.composite_score, 2)
-                    await ws.send_json({"type": "idea", "data": idea_data})
-        except Exception as e:
-            await ws.send_json({"type": "error", "data": f"Idea generation failed: {e}"})
+            idea_data = _parse_json(idea_text, {})
+            if not isinstance(idea_data, dict) or "title" not in idea_data:
+                retry_text, _ = await chat(
+                    "scout",
+                    "Your previous response was not valid JSON. Return ONLY the JSON object, nothing else.\n\n" + idea_prompt_text,
+                    system="Return only valid JSON.",
+                    max_tokens=2000,
+                )
+                idea_data = _parse_json(retry_text, {})
 
-    # --- Persist scout event + full result ---
+            if isinstance(idea_data, dict) and idea_data:
+                nov = idea_data.get("novelty", {})
+                feas = idea_data.get("feasibility", {})
+                imp = idea_data.get("impact", {})
+                nov_score = (nov.get("score", 0) / 100) if isinstance(nov, dict) else 0
+                feas_score = (feas.get("score", 0) / 100) if isinstance(feas, dict) else 0
+                imp_score = (imp.get("score", 0) / 100) if isinstance(imp, dict) else 0
+                composite = round(0.4 * nov_score + 0.35 * imp_score + 0.25 * feas_score, 3)
+
+                idea_data["rank"] = i + 1
+                idea_data["method"] = gap.method
+                idea_data["problem"] = gap.problem
+                idea_data["composite"] = composite
+                ideas_raw.append(idea_data)
+                await ws.send_json({"type": "idea", "data": idea_data})
+        except Exception as e:
+            await ws.send_json({"type": "error", "data": f"Idea generation failed for gap {i+1}: {e}"})
+
+    # Sort by composite score, re-rank
+    ideas_raw.sort(key=lambda x: x.get("composite", 0), reverse=True)
+    for rank, idea in enumerate(ideas_raw, 1):
+        idea["rank"] = rank
+
+    # --- Persist scout event ---
     event_id = str(uuid.uuid4())[:8]
     scout_result = {
         "id": event_id, "domain": domain, "topics": topics,
