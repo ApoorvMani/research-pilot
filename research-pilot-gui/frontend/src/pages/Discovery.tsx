@@ -328,17 +328,70 @@ function IdeaCard({ idea, rank, onPlan }: { idea: IdeaBrief; rank: number; onPla
 }
 
 // ---------------------------------------------------------------------------
+// Animated taxonomy panel
+// ---------------------------------------------------------------------------
+
+function AnimatedTaxonomy({ methods, problems }: { methods: string[]; problems: string[] }) {
+  if (!methods.length && !problems.length) return null
+  return (
+    <div style={{ border: '1px solid var(--border)', borderRadius: 8, padding: '14px 16px' }}>
+      <div style={{ fontSize: 13, fontWeight: 700, marginBottom: 12, color: 'var(--text)' }}>
+        Domain Taxonomy
+      </div>
+      <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: 16 }}>
+        <div>
+          <div style={{ fontSize: 10, fontWeight: 700, color: '#3b82f6', textTransform: 'uppercase', letterSpacing: '0.07em', marginBottom: 8 }}>
+            Methods ({methods.length})
+          </div>
+          <div style={{ display: 'flex', flexDirection: 'column', gap: 4 }}>
+            {methods.map((m, i) => (
+              <div key={i} style={{
+                fontSize: 11, padding: '4px 8px', borderRadius: 4,
+                background: '#3b82f622', border: '1px solid #3b82f644', color: '#93c5fd',
+                animation: 'slideIn 0.2s ease',
+              }}>
+                {m}
+              </div>
+            ))}
+          </div>
+        </div>
+        <div>
+          <div style={{ fontSize: 10, fontWeight: 700, color: '#8b5cf6', textTransform: 'uppercase', letterSpacing: '0.07em', marginBottom: 8 }}>
+            Problems ({problems.length})
+          </div>
+          <div style={{ display: 'flex', flexDirection: 'column', gap: 4 }}>
+            {problems.map((p, i) => (
+              <div key={i} style={{
+                fontSize: 11, padding: '4px 8px', borderRadius: 4,
+                background: '#8b5cf622', border: '1px solid #8b5cf644', color: '#c4b5fd',
+                animation: 'slideIn 0.2s ease',
+              }}>
+                {p}
+              </div>
+            ))}
+          </div>
+        </div>
+      </div>
+    </div>
+  )
+}
+
+// ---------------------------------------------------------------------------
 // Gap matrix heatmap (CSS grid)
 // ---------------------------------------------------------------------------
 
-function GapMatrix({ data }: { data: MatrixData }) {
+function GapMatrix({ data, liveCells }: { data: MatrixData; liveCells?: Record<string, number> }) {
   const [tooltip, setTooltip] = useState<{ method: string; problem: string; count: number } | null>(null)
 
   if (!data.methods.length || !data.problems.length) return null
 
   const countMap: Record<string, number> = {}
-  for (const cell of data.cells) {
-    countMap[`${cell.method}||${cell.problem}`] = cell.count
+  if (liveCells) {
+    Object.assign(countMap, liveCells)
+  } else {
+    for (const cell of data.cells) {
+      countMap[`${cell.method}||${cell.problem}`] = cell.count
+    }
   }
 
   const CELL = 38
@@ -842,6 +895,50 @@ function ClassificationStream({ entries, expanded, onToggle }: {
 }
 
 // ---------------------------------------------------------------------------
+// Trend row (expandable with sample paper links)
+// ---------------------------------------------------------------------------
+
+function TrendRow({ trend }: { trend: TrendData }) {
+  const [expanded, setExpanded] = useState(false)
+  const papers = trend.sample_papers ?? []
+  return (
+    <div style={{ borderRadius: 6, border: '1px solid var(--border)', overflow: 'hidden' }}>
+      <button
+        onClick={() => papers.length > 0 && setExpanded(o => !o)}
+        style={{
+          width: '100%', padding: '6px 12px', background: 'var(--surface)', border: 'none',
+          cursor: papers.length > 0 ? 'pointer' : 'default',
+          display: 'flex', alignItems: 'center', gap: 8, textAlign: 'left',
+        }}
+      >
+        <TrendBadge status={trend.status} />
+        <span style={{ fontSize: 12, color: 'var(--text)', flex: 1 }}>
+          {trend.topic.replace('method:', '')}
+        </span>
+        <span style={{ fontSize: 11, color: 'var(--text-muted)' }}>{trend.total_papers}p</span>
+        {papers.length > 0 && <span style={{ fontSize: 10, color: 'var(--text-muted)' }}>{expanded ? '▲' : '▼'}</span>}
+      </button>
+      {expanded && papers.length > 0 && (
+        <div style={{ padding: '6px 12px', borderTop: '1px solid var(--border)', display: 'flex', flexDirection: 'column', gap: 4 }}>
+          {papers.map((p, i) => {
+            const url = p.arxiv_url ?? p.s2_url
+            return (
+              <div key={i} style={{ fontSize: 11, color: 'var(--text)' }}>
+                {url ? (
+                  <a href={url} target="_blank" rel="noopener noreferrer" style={{ color: 'var(--accent)', textDecoration: 'none' }}>
+                    {p.title}
+                  </a>
+                ) : p.title}
+              </div>
+            )
+          })}
+        </div>
+      )}
+    </div>
+  )
+}
+
+// ---------------------------------------------------------------------------
 // Main component
 // ---------------------------------------------------------------------------
 
@@ -857,6 +954,12 @@ export default function Discovery() {
   const [_classProgress, setClassProgress] = useState<{ done: number; total: number } | null>(null)
   const [drawerOpen, setDrawerOpen] = useState(false)
   const [currentStage, setCurrentStage] = useState(0)
+
+  // Animated taxonomy + live gap matrix state
+  const [animatedMethods, setAnimatedMethods] = useState<string[]>([])
+  const [animatedProblems, setAnimatedProblems] = useState<string[]>([])
+  const [liveMatrix, setLiveMatrix] = useState<MatrixData | null>(null)
+  const [liveMatrixCells, setLiveMatrixCells] = useState<Record<string, number>>({})
 
   // Live pipeline state
   const [livePapers, setLivePapers] = useState<Paper[]>([])
@@ -936,6 +1039,23 @@ export default function Discovery() {
       if (msg.type === 'log') {
         setLogEntries(prev => [...prev, msg.data as LogEntry])
       }
+      if (msg.type === 'taxonomy') {
+        const { methods, problems } = msg.data as { methods: string[]; problems: string[] }
+        // Animate categories appearing one by one
+        setAnimatedMethods([])
+        setAnimatedProblems([])
+        methods.forEach((m, i) => setTimeout(() => setAnimatedMethods(prev => [...prev, m]), i * 80))
+        problems.forEach((p, i) => setTimeout(() => setAnimatedProblems(prev => [...prev, p]), i * 80))
+      }
+      if (msg.type === 'matrix_init') {
+        const { methods, problems } = msg.data as { methods: string[]; problems: string[] }
+        setLiveMatrix({ methods, problems, cells: [] })
+        setLiveMatrixCells({})
+      }
+      if (msg.type === 'matrix_update') {
+        const { method, problem, count } = msg.data as { method: string; problem: string; count: number }
+        setLiveMatrixCells(prev => ({ ...prev, [`${method}||${problem}`]: count }))
+      }
       if (msg.type === 'validation_error') {
         const { message, suggestion } = msg.data as { message: string; suggestion: string }
         toast(suggestion ? `${message} ${suggestion}` : message, 'error')
@@ -980,6 +1100,10 @@ export default function Discovery() {
     setClassStream([])
     setLogEntries([])
     setClassStreamExpanded(false)
+    setAnimatedMethods([])
+    setAnimatedProblems([])
+    setLiveMatrix(null)
+    setLiveMatrixCells({})
     send({ action: 'scout', domain, topics })
   }
 
@@ -995,6 +1119,16 @@ export default function Discovery() {
 
   return (
     <div style={{ display: 'flex', gap: 0, height: '100%', overflow: 'hidden' }}>
+      <style>{`
+        @keyframes slideIn {
+          from { opacity: 0; transform: translateX(-8px); }
+          to { opacity: 1; transform: translateX(0); }
+        }
+        @keyframes fadeIn {
+          from { opacity: 0; }
+          to { opacity: 1; }
+        }
+      `}</style>
       {/* History sidebar */}
       {scoutHistory.length > 0 && (
         <div style={{
@@ -1179,6 +1313,24 @@ export default function Discovery() {
           />
         )}
 
+        {/* Animated taxonomy — shows during/after Stage 3, hidden once final matrix arrives */}
+        {(animatedMethods.length > 0 || animatedProblems.length > 0) && !matrix && (
+          <AnimatedTaxonomy methods={animatedMethods} problems={animatedProblems} />
+        )}
+
+        {/* Live gap matrix — shows empty grid during Stage 4, fills in real-time */}
+        {liveMatrix && !matrix && (
+          <div style={{ border: '1px solid var(--border)', borderRadius: 8, padding: '14px 16px' }}>
+            <div style={{ fontSize: 13, fontWeight: 700, marginBottom: 14, color: 'var(--text)' }}>
+              Gap Matrix (building...)
+              <span style={{ fontSize: 11, fontWeight: 400, color: 'var(--text-muted)', marginLeft: 8 }}>
+                {liveMatrix.methods.length} methods × {liveMatrix.problems.length} problems
+              </span>
+            </div>
+            <GapMatrix data={liveMatrix} liveCells={liveMatrixCells} />
+          </div>
+        )}
+
         {/* Gap matrix */}
         {matrix && (
           <div style={{ border: '1px solid var(--border)', borderRadius: 8, padding: '14px 16px' }}>
@@ -1198,21 +1350,9 @@ export default function Discovery() {
             <div style={{ fontSize: 13, fontWeight: 700, marginBottom: 12, color: 'var(--text)' }}>
               Trend Detection
             </div>
-            <div style={{ display: 'flex', flexWrap: 'wrap', gap: 8 }}>
+            <div style={{ display: 'flex', flexDirection: 'column', gap: 4 }}>
               {allTrends.map((t, i) => (
-                <div key={i} style={{
-                  display: 'flex', alignItems: 'center', gap: 8,
-                  padding: '6px 12px', border: '1px solid var(--border)',
-                  borderRadius: 6, background: 'var(--surface)',
-                }}>
-                  <TrendBadge status={t.status} />
-                  <span style={{ fontSize: 12, color: 'var(--text)' }}>
-                    {t.topic.replace('method:', '')}
-                  </span>
-                  <span style={{ fontSize: 11, color: 'var(--text-muted)' }}>
-                    {t.total_papers}p
-                  </span>
-                </div>
+                <TrendRow key={i} trend={t} />
               ))}
             </div>
           </div>
