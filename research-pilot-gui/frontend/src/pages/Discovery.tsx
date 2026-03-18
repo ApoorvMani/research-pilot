@@ -1,10 +1,10 @@
-import { useState, useEffect, KeyboardEvent } from 'react'
+import { useState, useEffect, useRef, KeyboardEvent } from 'react'
 import { X, ChevronDown, ChevronUp } from 'lucide-react'
 import { useWebSocket } from '../hooks/useWebSocket'
 import StreamingOutput from '../components/StreamingOutput'
 import { useToast } from '../components/Toast'
 import { listScouts, getScout, listPlans, getPlan } from '../lib/api'
-import type { StreamMessage, MatrixData, TrendData, IdeaBrief, IdeaScore, ScoutSummary, ResearchPlan, Paper, PipelineCounter } from '../lib/types'
+import type { StreamMessage, MatrixData, TrendData, IdeaBrief, IdeaScore, ScoutSummary, ResearchPlan, Paper, PipelineCounter, ClassifiedEntry, LogEntry } from '../lib/types'
 
 // ---------------------------------------------------------------------------
 // Cell color based on paper count
@@ -750,6 +750,98 @@ function LivePapersList({ papers, filter, onFilterChange, expanded, onToggle }: 
 }
 
 // ---------------------------------------------------------------------------
+// Classification stream
+// ---------------------------------------------------------------------------
+
+const METHOD_COLORS = ['#3b82f6', '#8b5cf6', '#ec4899', '#f97316', '#10b981', '#06b6d4', '#84cc16', '#f59e0b']
+
+function ClassificationStream({ entries, expanded, onToggle }: {
+  entries: ClassifiedEntry[]
+  expanded: boolean
+  onToggle: () => void
+}) {
+  const bottomRef = useRef<HTMLDivElement>(null)
+
+  // Category tallies
+  const methodCounts: Record<string, number> = {}
+  const stragglers = entries.filter(e => e.straggler).length
+  for (const e of entries) {
+    if (e.method) methodCounts[e.method] = (methodCounts[e.method] ?? 0) + 1
+  }
+  const topMethods = Object.entries(methodCounts).sort((a, b) => b[1] - a[1]).slice(0, 4)
+
+  useEffect(() => {
+    if (expanded) bottomRef.current?.scrollIntoView({ behavior: 'smooth' })
+  }, [entries, expanded])
+
+  return (
+    <div style={{ border: '1px solid var(--border)', borderRadius: 8, overflow: 'hidden' }}>
+      <button
+        onClick={onToggle}
+        style={{
+          width: '100%', padding: '8px 14px', background: 'var(--surface)', border: 'none',
+          cursor: 'pointer', display: 'flex', alignItems: 'center', justifyContent: 'space-between',
+          color: 'var(--text)', fontSize: 12, fontWeight: 600,
+        }}
+      >
+        <div style={{ display: 'flex', alignItems: 'center', gap: 8 }}>
+          <span>Classification Stream ({entries.length} classified)</span>
+          {stragglers > 0 && (
+            <span style={{ fontSize: 10, padding: '1px 6px', borderRadius: 3, background: '#f59e0b22', color: '#f59e0b' }}>
+              {stragglers} stragglers
+            </span>
+          )}
+        </div>
+        <span>{expanded ? '▲' : '▼'}</span>
+      </button>
+      {expanded && (
+        <div style={{ background: 'var(--surface)' }}>
+          {/* Category tallies */}
+          {topMethods.length > 0 && (
+            <div style={{
+              display: 'flex', gap: 6, flexWrap: 'wrap', padding: '8px 14px',
+              borderBottom: '1px solid var(--border)',
+            }}>
+              {topMethods.map(([m, c], i) => (
+                <span key={m} style={{
+                  fontSize: 10, padding: '2px 8px', borderRadius: 12,
+                  background: METHOD_COLORS[i % METHOD_COLORS.length] + '22',
+                  color: METHOD_COLORS[i % METHOD_COLORS.length],
+                  border: `1px solid ${METHOD_COLORS[i % METHOD_COLORS.length]}44`,
+                }}>
+                  {m.slice(0, 25)} ({c})
+                </span>
+              ))}
+            </div>
+          )}
+          {/* Per-paper stream */}
+          <div style={{ maxHeight: 240, overflowY: 'auto' }}>
+            {entries.slice(-100).map((e, i) => (
+              <div
+                key={i}
+                style={{
+                  padding: '4px 14px', borderBottom: '1px solid var(--border)',
+                  display: 'flex', gap: 8, alignItems: 'center', fontSize: 11,
+                  background: e.straggler ? '#f59e0b08' : 'transparent',
+                }}
+              >
+                <span style={{ color: 'var(--text)', flex: 1, overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>
+                  {e.title}
+                </span>
+                {e.method && <span style={{ color: '#3b82f6', flexShrink: 0, fontSize: 10 }}>{e.method.slice(0, 20)}</span>}
+                {e.problem && <span style={{ color: '#8b5cf6', flexShrink: 0, fontSize: 10 }}>{e.problem.slice(0, 20)}</span>}
+                {e.straggler && <span style={{ color: '#f59e0b', fontSize: 10, flexShrink: 0 }}>⚠</span>}
+              </div>
+            ))}
+            <div ref={bottomRef} />
+          </div>
+        </div>
+      )}
+    </div>
+  )
+}
+
+// ---------------------------------------------------------------------------
 // Main component
 // ---------------------------------------------------------------------------
 
@@ -771,6 +863,9 @@ export default function Discovery() {
   const [pipelineCounter, setPipelineCounter] = useState<PipelineCounter | null>(null)
   const [paperFilter, setPaperFilter] = useState('')
   const [papersExpanded, setPapersExpanded] = useState(false)
+  const [classStream, setClassStream] = useState<ClassifiedEntry[]>([])
+  const [logEntries, setLogEntries] = useState<LogEntry[]>([])
+  const [classStreamExpanded, setClassStreamExpanded] = useState(false)
 
   // History + plan state
   const [scoutHistory, setScoutHistory] = useState<ScoutSummary[]>([])
@@ -835,6 +930,12 @@ export default function Discovery() {
       if (msg.type === 'pipeline_counter') {
         setPipelineCounter(msg.data as PipelineCounter)
       }
+      if (msg.type === 'classified') {
+        setClassStream(prev => [...prev, msg.data as ClassifiedEntry])
+      }
+      if (msg.type === 'log') {
+        setLogEntries(prev => [...prev, msg.data as LogEntry])
+      }
       if (msg.type === 'validation_error') {
         const { message, suggestion } = msg.data as { message: string; suggestion: string }
         toast(suggestion ? `${message} ${suggestion}` : message, 'error')
@@ -876,6 +977,9 @@ export default function Discovery() {
     setPipelineCounter(null)
     setPaperFilter('')
     setPapersExpanded(false)
+    setClassStream([])
+    setLogEntries([])
+    setClassStreamExpanded(false)
     send({ action: 'scout', domain, topics })
   }
 
@@ -1019,6 +1123,7 @@ export default function Discovery() {
         {/* Log drawer */}
         <StreamingOutput
           messages={messages}
+          logEntries={logEntries}
           isOpen={drawerOpen}
           onToggle={() => setDrawerOpen(o => !o)}
           title="Scout Log"
@@ -1062,6 +1167,15 @@ export default function Discovery() {
             onFilterChange={setPaperFilter}
             expanded={papersExpanded}
             onToggle={() => setPapersExpanded(o => !o)}
+          />
+        )}
+
+        {/* Live classification stream */}
+        {classStream.length > 0 && (
+          <ClassificationStream
+            entries={classStream}
+            expanded={classStreamExpanded}
+            onToggle={() => setClassStreamExpanded(o => !o)}
           />
         )}
 
