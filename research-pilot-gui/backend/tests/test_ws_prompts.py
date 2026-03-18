@@ -46,3 +46,16 @@ def test_stage_max_tokens_values():
     assert "max_tokens=500" in src[s1:s2], "Stage 1 must use max_tokens=500"
     assert "max_tokens=800" in src[s3:s4], "Stage 3 must use max_tokens=800"
     assert "max_tokens=1500" in src[s7:], "Stage 7 must use max_tokens=1500"
+
+def test_straggler_loop_exists():
+    """Straggler re-classification loop must exist with max_tokens=200."""
+    import inspect, api.ws as ws_module
+    src = inspect.getsource(ws_module._handle_scout)
+    assert "stragglers" in src, "Straggler variable must be defined in _handle_scout"
+    assert "RECLASSIFY_PROMPT" in src, "RECLASSIFY_PROMPT must be used in straggler loop"
+    # Verify the re-classification uses max_tokens=200 (not the default 2048)
+    # Find the straggler section
+    straggler_idx = src.find("stragglers")
+    stage5_idx = src.find("Stage 5")
+    straggler_section = src[straggler_idx:stage5_idx]
+    assert "max_tokens=200" in straggler_section, "Straggler loop must use max_tokens=200"

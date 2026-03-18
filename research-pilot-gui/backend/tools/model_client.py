@@ -26,7 +26,7 @@ async def chat(agent: str, prompt: str, system: str = "", max_tokens: int = 2048
         prompt: User prompt/query
         system: System instruction/context (optional)
         max_tokens: Maximum output tokens — caps LLM response length to prevent rambling
-                    on structured JSON calls. Default 4096.
+                    on structured JSON calls. Default 2048.
 
     Returns:
         Tuple of (response_text, "backend/model") indicating which backend answered
