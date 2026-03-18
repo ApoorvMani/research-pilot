@@ -73,10 +73,15 @@ Return ONLY a JSON array of exactly 12 strings, nothing else.
 No markdown fences, no explanation, no preamble."""
 
 TAXONOMY_PROMPT = """\
-You are a senior researcher reviewing {n} papers in the field of {domain}.
+You are a senior researcher specializing in {domain}.
+You are reviewing {n} papers in this specific field.
+
+CRITICAL: Your taxonomy MUST be grounded in {domain} specifically.
+Do NOT generate generic AI/ML categories like "Machine Learning", "Deep Learning", "Neural Networks".
+Every category must name a technique or challenge that is specific to {domain}.
 
 Based on ONLY the paper titles and abstracts below, define a precise research taxonomy.
-Do NOT use generic terms — derive categories from the actual vocabulary in these papers.
+Derive ALL categories from the actual vocabulary in these papers.
 
 Generate EXACTLY:
 (a) 6-8 METHOD categories — specific technical approaches actually present in the papers.
@@ -96,8 +101,9 @@ Return ONLY valid JSON, no markdown, no explanation, no preamble:
 {{"methods": ["method 1", ...], "problems": ["problem 1", ...]}}"""
 
 BATCH_CLASSIFY_PROMPT = """\
-Classify each paper into exactly one METHOD and one PROBLEM from the lists below.
-If a paper genuinely fits none, use "other" — do not force a bad fit.
+Classify each paper into exactly one METHOD and one PROBLEM from the taxonomy lists below.
+MUST classify every paper into the closest matching category — never use "other", "unspecified", or leave blank.
+Even if the fit is imperfect, choose the closest available category. The goal is exhaustive coverage.
 
 Available methods: {methods_str}
 Available problems: {problems_str}
@@ -106,8 +112,21 @@ Papers:
 {papers_json}
 
 Return ONLY a JSON array, one entry per paper (same order):
-[{{"id": 0, "method": "exact method from list or other", "problem": "exact problem from list or other"}}, ...]
+[{{"id": 0, "method": "exact method from list", "problem": "exact problem from list"}}, ...]
 No markdown, no explanation, no preamble."""
+
+RECLASSIFY_PROMPT = """\
+This paper was not classified. Assign it to the SINGLE best method and problem from the lists below.
+Do not refuse — choose the closest match even if imperfect.
+
+Available methods: {methods_str}
+Available problems: {problems_str}
+
+Paper title: {title}
+Paper abstract: {abstract}
+
+Return ONLY valid JSON, no markdown:
+{{"method": "exact method from list", "problem": "exact problem from list"}}"""
 
 # Per-gap idea prompt — called once per gap with injected neighbour paper titles
 IDEA_PROMPT = """\
@@ -448,13 +467,13 @@ async def _handle_scout(ws: WebSocket, domain: str, topics: list[str]):
     """
     7-stage discovery pipeline — PhD-level research gap finder.
 
-    Stage 1: Query expansion → 12 typed queries via LLM
-    Stage 2: Paper collection → all 12 queries × S2 + arXiv, parallel
-    Stage 3: Taxonomy → data-driven from real papers (LLM)
-    Stage 4: Classification → batch LLM, 10 papers per call
-    Stage 5: Gap matrix → math only
-    Stage 6: Trend detection → year-based math
-    Stage 7: Idea generation → one LLM call per gap (max 5)
+    S1: Query expansion → 12 typed queries via LLM
+    S2: Paper collection → all 12 queries × S2 + arXiv, parallel
+    S3: Taxonomy → data-driven from real papers (LLM)
+    S4: Classification → batch LLM, 10 papers per call
+    S5: Gap matrix → math only
+    S6: Trend detection → year-based math
+    S7: Idea generation → one LLM call per gap (max 5)
     """
     if not domain.strip():
         await ws.send_json({"type": "error", "data": "Domain cannot be empty"})
@@ -478,7 +497,7 @@ async def _handle_scout(ws: WebSocket, domain: str, topics: list[str]):
             "scout",
             QUERY_EXPANSION_PROMPT.format(domain=domain, topics_str=topics_str),
             system="You are a research search expert. Return only valid JSON.",
-            max_tokens=800,
+            max_tokens=500,
         )
         queries = _parse_json(queries_text, [])
         if not isinstance(queries, list) or len(queries) < 4:
@@ -488,7 +507,7 @@ async def _handle_scout(ws: WebSocket, domain: str, topics: list[str]):
                 "Your previous response was not valid JSON. Return ONLY the JSON array, nothing else.\n\n"
                 + QUERY_EXPANSION_PROMPT.format(domain=domain, topics_str=topics_str),
                 system="Return only valid JSON.",
-                max_tokens=800,
+                max_tokens=500,
             )
             queries = _parse_json(retry_text, [domain])
     except Exception as e:
@@ -555,7 +574,7 @@ async def _handle_scout(ws: WebSocket, domain: str, topics: list[str]):
                 papers_text="\n".join(f"- {p.title}: {p.abstract[:150]}" for p in all_papers[:80]),
             ),
             system="You are a research taxonomy expert. Return only valid JSON.",
-            max_tokens=1000,
+            max_tokens=800,
         )
         taxonomy = _parse_json(taxonomy_text, {"methods": [], "problems": []})
         if not isinstance(taxonomy, dict) or not taxonomy.get("methods"):
@@ -567,7 +586,7 @@ async def _handle_scout(ws: WebSocket, domain: str, topics: list[str]):
                     papers_text="\n".join(f"- {p.title}: {p.abstract[:150]}" for p in all_papers[:80]),
                 ),
                 system="Return only valid JSON.",
-                max_tokens=1000,
+                max_tokens=800,
             )
             taxonomy = _parse_json(retry_text, {"methods": [], "problems": []})
         methods_list = taxonomy.get("methods", [])[:8]
@@ -633,6 +652,34 @@ async def _handle_scout(ws: WebSocket, domain: str, topics: list[str]):
         await ws.send_json({"type": "classification_progress", "data": {
             "done": total_classified, "total": len(all_papers),
         }})
+
+    # --- Straggler re-classification: papers that got no method/problem ---
+    stragglers = [p for p in all_papers if not p.methods or not p.problems]
+    if stragglers:
+        await ws.send_json({"type": "status", "data": f"Re-classifying {len(stragglers)} stragglers..."})
+        for paper in stragglers:
+            try:
+                reclass_text, _ = await chat(
+                    "scout",
+                    RECLASSIFY_PROMPT.format(
+                        methods_str=methods_str,
+                        problems_str=problems_str,
+                        title=paper.title,
+                        abstract=paper.abstract[:300],
+                    ),
+                    system="You are a research classifier. Return only valid JSON.",
+                    max_tokens=200,
+                )
+                reclass = _parse_json(reclass_text, {})
+                if isinstance(reclass, dict):
+                    m = reclass.get("method", "")
+                    prob = reclass.get("problem", "")
+                    if m and m in methods_list:
+                        paper.methods = [m]
+                    if prob and prob in problems_list:
+                        paper.problems = [prob]
+            except Exception:
+                pass
 
     # -------------------------------------------------------------------------
     # Stage 5 — Gap matrix (math only)
@@ -718,7 +765,7 @@ async def _handle_scout(ws: WebSocket, domain: str, topics: list[str]):
             idea_text, _ = await chat(
                 "scout", idea_prompt_text,
                 system="You are a PhD advisor generating research ideas. Return only valid JSON.",
-                max_tokens=2000,
+                max_tokens=1500,
             )
             idea_data = _parse_json(idea_text, {})
             if not isinstance(idea_data, dict) or "title" not in idea_data:
@@ -726,7 +773,7 @@ async def _handle_scout(ws: WebSocket, domain: str, topics: list[str]):
                     "scout",
                     "Your previous response was not valid JSON. Return ONLY the JSON object, nothing else.\n\n" + idea_prompt_text,
                     system="Return only valid JSON.",
-                    max_tokens=2000,
+                    max_tokens=1500,
                 )
                 idea_data = _parse_json(retry_text, {})
 
