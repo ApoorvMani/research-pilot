@@ -4,7 +4,7 @@ import { useWebSocket } from '../hooks/useWebSocket'
 import StreamingOutput from '../components/StreamingOutput'
 import { useToast } from '../components/Toast'
 import { listScouts, getScout, listPlans, getPlan } from '../lib/api'
-import type { StreamMessage, MatrixData, TrendData, IdeaBrief, IdeaScore, ScoutSummary, ResearchPlan } from '../lib/types'
+import type { StreamMessage, MatrixData, TrendData, IdeaBrief, IdeaScore, ScoutSummary, ResearchPlan, Paper, PipelineCounter } from '../lib/types'
 
 // ---------------------------------------------------------------------------
 // Cell color based on paper count
@@ -628,6 +628,128 @@ function PlanPanel({ sections, plan }: { sections: Record<string, unknown>; plan
 }
 
 // ---------------------------------------------------------------------------
+// Pipeline counter bar
+// ---------------------------------------------------------------------------
+
+function PipelineCounterBar({ counter }: { counter: PipelineCounter }) {
+  const { raw, unique, classified } = counter
+  return (
+    <div style={{
+      display: 'flex', alignItems: 'center', gap: 8, fontSize: 12,
+      padding: '8px 14px', border: '1px solid var(--border)',
+      borderRadius: 6, background: 'var(--surface)', flexWrap: 'wrap',
+    }}>
+      <span style={{ color: 'var(--text-muted)' }}>{raw.toLocaleString()} raw</span>
+      <span style={{ color: 'var(--text-muted)' }}>→</span>
+      <span style={{ color: '#22c55e', fontWeight: 600 }}>{unique.toLocaleString()} unique after dedup</span>
+      <span style={{ color: 'var(--text-muted)' }}>→</span>
+      <span style={{ color: 'var(--accent)', fontWeight: 600 }}>{classified.toLocaleString()} classified</span>
+      {unique > 0 && (
+        <div style={{ flex: 1, minWidth: 100, height: 4, background: 'var(--border)', borderRadius: 2 }}>
+          <div style={{
+            height: '100%', borderRadius: 2, background: 'var(--accent)',
+            width: `${Math.round((classified / unique) * 100)}%`,
+            transition: 'width 0.3s',
+          }} />
+        </div>
+      )}
+    </div>
+  )
+}
+
+// ---------------------------------------------------------------------------
+// Live papers list
+// ---------------------------------------------------------------------------
+
+function LivePapersList({ papers, filter, onFilterChange, expanded, onToggle }: {
+  papers: Paper[]
+  filter: string
+  onFilterChange: (v: string) => void
+  expanded: boolean
+  onToggle: () => void
+}) {
+  const filtered = filter
+    ? papers.filter(p => p.title.toLowerCase().includes(filter.toLowerCase()))
+    : papers
+
+  return (
+    <div style={{ border: '1px solid var(--border)', borderRadius: 8, overflow: 'hidden' }}>
+      <button
+        onClick={onToggle}
+        style={{
+          width: '100%', padding: '8px 14px', background: 'var(--surface)', border: 'none',
+          cursor: 'pointer', display: 'flex', alignItems: 'center', justifyContent: 'space-between',
+          color: 'var(--text)', fontSize: 12, fontWeight: 600,
+        }}
+      >
+        <span>Papers Found ({papers.length})</span>
+        <span>{expanded ? '▲' : '▼'}</span>
+      </button>
+      {expanded && (
+        <div style={{ background: 'var(--surface)' }}>
+          <input
+            value={filter}
+            onChange={e => onFilterChange(e.target.value)}
+            placeholder="Filter papers..."
+            style={{
+              width: '100%', padding: '6px 14px', background: 'var(--bg)',
+              border: 'none', borderTop: '1px solid var(--border)',
+              borderBottom: '1px solid var(--border)',
+              color: 'var(--text)', fontSize: 12, outline: 'none', boxSizing: 'border-box',
+            }}
+          />
+          <div style={{ maxHeight: 300, overflowY: 'auto' }}>
+            {filtered.slice(0, 200).map((p, i) => (
+              <div key={i} style={{
+                padding: '6px 14px', borderBottom: '1px solid var(--border)',
+                display: 'flex', flexDirection: 'column', gap: 3,
+              }}>
+                <div style={{ fontSize: 12, color: 'var(--text)', fontWeight: 500 }}>
+                  {p.arxiv_url ? (
+                    <a href={p.arxiv_url} target="_blank" rel="noopener noreferrer"
+                      style={{ color: 'var(--accent)', textDecoration: 'none' }}>
+                      {p.title}
+                    </a>
+                  ) : p.s2_url ? (
+                    <a href={p.s2_url} target="_blank" rel="noopener noreferrer"
+                      style={{ color: 'var(--accent)', textDecoration: 'none' }}>
+                      {p.title}
+                    </a>
+                  ) : p.title}
+                </div>
+                <div style={{ display: 'flex', gap: 6, flexWrap: 'wrap' }}>
+                  {p.authors.slice(0, 2).map((a, ai) => (
+                    <span key={ai} style={{ fontSize: 10, color: 'var(--text-muted)' }}>{a}</span>
+                  ))}
+                  {p.year > 0 && <span style={{ fontSize: 10, color: 'var(--text-muted)' }}>{p.year}</span>}
+                  {p.arxiv_id && (
+                    <span style={{
+                      fontSize: 10, padding: '1px 5px', borderRadius: 3,
+                      background: '#b4530922', color: '#b45309', fontWeight: 600,
+                    }}>arXiv</span>
+                  )}
+                  {p.semantic_scholar_id && !p.arxiv_id && (
+                    <span style={{
+                      fontSize: 10, padding: '1px 5px', borderRadius: 3,
+                      background: '#0369a122', color: '#0369a1', fontWeight: 600,
+                    }}>S2</span>
+                  )}
+                </div>
+              </div>
+            ))}
+            {filtered.length > 200 && (
+              <div style={{ padding: '6px 14px', fontSize: 11, color: 'var(--text-muted)' }}>
+                Showing 200 of {filtered.length} — refine your filter
+              </div>
+            )}
+          </div>
+        </div>
+      )}
+    </div>
+  )
+}
+
+// ---------------------------------------------------------------------------
 // Main component
 // ---------------------------------------------------------------------------
 
@@ -639,10 +761,16 @@ export default function Discovery() {
   const [matrix, setMatrix] = useState<MatrixData | null>(null)
   const [trends, setTrends] = useState<TrendData[]>([])
   const [ideas, setIdeas] = useState<IdeaBrief[]>([])
-  const [paperCount, setPaperCount] = useState(0)
-  const [classProgress, setClassProgress] = useState<{ done: number; total: number } | null>(null)
+  const [_paperCount, setPaperCount] = useState(0)
+  const [_classProgress, setClassProgress] = useState<{ done: number; total: number } | null>(null)
   const [drawerOpen, setDrawerOpen] = useState(false)
   const [currentStage, setCurrentStage] = useState(0)
+
+  // Live pipeline state
+  const [livePapers, setLivePapers] = useState<Paper[]>([])
+  const [pipelineCounter, setPipelineCounter] = useState<PipelineCounter | null>(null)
+  const [paperFilter, setPaperFilter] = useState('')
+  const [papersExpanded, setPapersExpanded] = useState(false)
 
   // History + plan state
   const [scoutHistory, setScoutHistory] = useState<ScoutSummary[]>([])
@@ -701,6 +829,16 @@ export default function Discovery() {
       if (msg.type === 'result' && planningIdeaIndex !== null) {
         setActivePlan(msg.data as ResearchPlan)
       }
+      if (msg.type === 'paper_found') {
+        setLivePapers(prev => [msg.data as Paper, ...prev])
+      }
+      if (msg.type === 'pipeline_counter') {
+        setPipelineCounter(msg.data as PipelineCounter)
+      }
+      if (msg.type === 'validation_error') {
+        const { message, suggestion } = msg.data as { message: string; suggestion: string }
+        toast(suggestion ? `${message} ${suggestion}` : message, 'error')
+      }
       if (msg.type === 'done') {
         if (planningIdeaIndex === null) {
           toast('Discovery complete', 'success')
@@ -734,6 +872,10 @@ export default function Discovery() {
     setPlanSections({})
     setActivePlan(null)
     setCurrentStage(0)
+    setLivePapers([])
+    setPipelineCounter(null)
+    setPaperFilter('')
+    setPapersExpanded(false)
     send({ action: 'scout', domain, topics })
   }
 
@@ -907,26 +1049,20 @@ export default function Discovery() {
           </div>
         )}
 
-        {/* Progress indicators */}
-        {(streaming || classProgress) && (
-          <div style={{ display: 'flex', gap: 12, flexWrap: 'wrap' }}>
-            {paperCount > 0 && (
-              <div style={{
-                padding: '8px 14px', border: '1px solid var(--border)', borderRadius: 6,
-                fontSize: 13, color: 'var(--text)',
-              }}>
-                📄 {paperCount} papers found
-              </div>
-            )}
-            {classProgress && (
-              <div style={{
-                padding: '8px 14px', border: '1px solid var(--border)', borderRadius: 6,
-                fontSize: 13, color: 'var(--text)',
-              }}>
-                Classifying {classProgress.done}/{classProgress.total}…
-              </div>
-            )}
-          </div>
+        {/* Pipeline counter — replaces old paper count badges */}
+        {pipelineCounter && (
+          <PipelineCounterBar counter={pipelineCounter} />
+        )}
+
+        {/* Live papers list */}
+        {(livePapers.length > 0) && (
+          <LivePapersList
+            papers={livePapers}
+            filter={paperFilter}
+            onFilterChange={setPaperFilter}
+            expanded={papersExpanded}
+            onToggle={() => setPapersExpanded(o => !o)}
+          />
         )}
 
         {/* Gap matrix */}
