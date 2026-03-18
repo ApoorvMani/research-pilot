@@ -4,7 +4,7 @@ import { useWebSocket } from '../hooks/useWebSocket'
 import StreamingOutput from '../components/StreamingOutput'
 import { useToast } from '../components/Toast'
 import { listScouts, getScout, listPlans, getPlan } from '../lib/api'
-import type { StreamMessage, MatrixData, TrendData, IdeaBrief, ScoutSummary, ResearchPlan } from '../lib/types'
+import type { StreamMessage, MatrixData, TrendData, IdeaBrief, IdeaScore, ScoutSummary, ResearchPlan } from '../lib/types'
 
 // ---------------------------------------------------------------------------
 // Cell color based on paper count
@@ -43,18 +43,36 @@ function TrendBadge({ status }: { status: string }) {
 // Score bar
 // ---------------------------------------------------------------------------
 
-function ScoreBar({ label, value }: { label: string; value: number }) {
+function ScoreBar({ label, value, reasoning }: { label: string; value: number; reasoning?: string }) {
   const pct = Math.round(value * 100)
   const color = pct >= 70 ? '#22c55e' : pct >= 40 ? '#f59e0b' : '#ef4444'
+  const [showTip, setShowTip] = useState(false)
   return (
-    <div style={{ marginBottom: 6 }}>
-      <div style={{ display: 'flex', justifyContent: 'space-between', fontSize: 11, marginBottom: 3 }}>
-        <span style={{ color: 'var(--text-muted)' }}>{label}</span>
+    <div style={{ marginBottom: 6, position: 'relative' }}>
+      <div style={{ display: 'flex', justifyContent: 'space-between', fontSize: 11, marginBottom: 3, alignItems: 'center' }}>
+        <span
+          style={{ color: 'var(--text-muted)', cursor: reasoning ? 'help' : 'default', display: 'flex', alignItems: 'center', gap: 3 }}
+          onMouseEnter={() => reasoning && setShowTip(true)}
+          onMouseLeave={() => setShowTip(false)}
+        >
+          {label}
+          {reasoning && <span style={{ fontSize: 9, opacity: 0.6 }}>ⓘ</span>}
+        </span>
         <span style={{ color, fontWeight: 600 }}>{pct}%</span>
       </div>
       <div style={{ height: 5, background: 'var(--border)', borderRadius: 3 }}>
         <div style={{ height: '100%', width: `${pct}%`, background: color, borderRadius: 3, transition: 'width 0.4s' }} />
       </div>
+      {showTip && reasoning && (
+        <div style={{
+          position: 'absolute', bottom: '110%', left: 0, right: 0,
+          background: '#1e293b', border: '1px solid var(--border)',
+          borderRadius: 6, padding: '6px 10px', fontSize: 11, zIndex: 200,
+          color: 'var(--text)', lineHeight: 1.4, pointerEvents: 'none',
+        }}>
+          {reasoning}
+        </div>
+      )}
     </div>
   )
 }
@@ -123,8 +141,21 @@ function StageStepper({ currentStep }: { currentStep: number }) {
 
 function IdeaCard({ idea, rank, onPlan }: { idea: IdeaBrief; rank: number; onPlan: () => void }) {
   const [open, setOpen] = useState(false)
+
+  // Support both legacy (number) and new (IdeaScore object) score shapes
+  const getScore = (s: IdeaScore | number | undefined): number => {
+    if (s == null) return 0
+    if (typeof s === 'number') return s
+    return (s.score ?? 0) / 100
+  }
+  const getReasoning = (s: IdeaScore | number | undefined): string | undefined => {
+    if (typeof s === 'object' && s !== null && 'reasoning' in s) return s.reasoning
+    return undefined
+  }
+
   return (
     <div style={{ border: '1px solid var(--border)', borderRadius: 8, overflow: 'hidden' }}>
+      {/* Header — always visible */}
       <button
         onClick={() => setOpen(o => !o)}
         style={{
@@ -152,38 +183,61 @@ function IdeaCard({ idea, rank, onPlan }: { idea: IdeaBrief; rank: number; onPla
       </button>
 
       {open && (
-        <div style={{ padding: '12px 16px', borderTop: '1px solid var(--border)', display: 'flex', flexDirection: 'column', gap: 12 }}>
-          {/* Score bars */}
+        <div style={{ padding: '12px 16px', borderTop: '1px solid var(--border)', display: 'flex', flexDirection: 'column', gap: 14 }}>
+
+          {/* Score bars with reasoning tooltips */}
           <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr 1fr', gap: 10 }}>
-            <ScoreBar label="Novelty" value={idea.novelty ?? 0} />
-            <ScoreBar label="Feasibility" value={idea.feasibility ?? 0} />
-            <ScoreBar label="Impact" value={idea.impact ?? 0} />
+            <ScoreBar label="Novelty" value={getScore(idea.novelty)} reasoning={getReasoning(idea.novelty)} />
+            <ScoreBar label="Feasibility" value={getScore(idea.feasibility)} reasoning={getReasoning(idea.feasibility)} />
+            <ScoreBar label="Impact" value={getScore(idea.impact)} reasoning={getReasoning(idea.impact)} />
           </div>
 
-          <div>
-            <div style={{ fontSize: 11, fontWeight: 700, color: 'var(--accent)', textTransform: 'uppercase', letterSpacing: '0.07em', marginBottom: 5 }}>
-              Abstract Sketch
-            </div>
-            <p style={{ fontSize: 13, lineHeight: 1.6, color: 'var(--text)', margin: 0 }}>
-              {idea.abstract_sketch}
-            </p>
-          </div>
-
-          <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: 12 }}>
+          {/* Research Questions */}
+          {idea.research_questions && idea.research_questions.length > 0 && (
             <div>
-              <div style={{ fontSize: 11, fontWeight: 700, color: 'var(--text-muted)', textTransform: 'uppercase', letterSpacing: '0.07em', marginBottom: 4 }}>
-                Why This Matters
+              <div style={{ fontSize: 11, fontWeight: 700, color: 'var(--accent)', textTransform: 'uppercase', letterSpacing: '0.07em', marginBottom: 6 }}>
+                Research Questions
               </div>
-              <p style={{ fontSize: 12, lineHeight: 1.5, color: 'var(--text)', margin: 0 }}>{idea.why}</p>
+              <ol style={{ margin: 0, paddingLeft: 18, display: 'flex', flexDirection: 'column', gap: 4 }}>
+                {idea.research_questions.map((q, i) => (
+                  <li key={i} style={{ fontSize: 13, color: 'var(--text)', lineHeight: 1.5 }}>{q}</li>
+                ))}
+              </ol>
             </div>
-            <div>
-              <div style={{ fontSize: 11, fontWeight: 700, color: '#f59e0b', textTransform: 'uppercase', letterSpacing: '0.07em', marginBottom: 4 }}>
-                Main Pitfall
-              </div>
-              <p style={{ fontSize: 12, lineHeight: 1.5, color: 'var(--text)', margin: 0 }}>{idea.pitfall}</p>
-            </div>
-          </div>
+          )}
 
+          {/* Method sketch (new) or Abstract sketch (legacy fallback) */}
+          {idea.method_sketch ? (
+            <div>
+              <div style={{ fontSize: 11, fontWeight: 700, color: 'var(--text-muted)', textTransform: 'uppercase', letterSpacing: '0.07em', marginBottom: 5 }}>
+                Method Sketch
+              </div>
+              <p style={{ fontSize: 13, lineHeight: 1.6, color: 'var(--text)', margin: 0 }}>
+                {idea.method_sketch}
+              </p>
+            </div>
+          ) : idea.abstract_sketch ? (
+            <div>
+              <div style={{ fontSize: 11, fontWeight: 700, color: 'var(--accent)', textTransform: 'uppercase', letterSpacing: '0.07em', marginBottom: 5 }}>
+                Abstract Sketch
+              </div>
+              <p style={{ fontSize: 13, lineHeight: 1.6, color: 'var(--text)', margin: 0 }}>{idea.abstract_sketch}</p>
+            </div>
+          ) : null}
+
+          {/* Novelty argument */}
+          {idea.novelty_argument && (
+            <div>
+              <div style={{ fontSize: 11, fontWeight: 700, color: 'var(--text-muted)', textTransform: 'uppercase', letterSpacing: '0.07em', marginBottom: 5 }}>
+                Why This Is Novel
+              </div>
+              <p style={{ fontSize: 13, lineHeight: 1.6, color: 'var(--text)', margin: 0 }}>
+                {idea.novelty_argument}
+              </p>
+            </div>
+          )}
+
+          {/* Nearest papers as clickable chips */}
           {idea.nearest_papers && idea.nearest_papers.length > 0 && (
             <div>
               <div style={{ fontSize: 11, fontWeight: 700, color: 'var(--text-muted)', textTransform: 'uppercase', letterSpacing: '0.07em', marginBottom: 6 }}>
@@ -191,13 +245,69 @@ function IdeaCard({ idea, rank, onPlan }: { idea: IdeaBrief; rank: number; onPla
               </div>
               <div style={{ display: 'flex', flexWrap: 'wrap', gap: 6 }}>
                 {idea.nearest_papers.map((p, i) => (
-                  <span key={i} style={{
-                    fontSize: 11, padding: '2px 8px', borderRadius: 4,
-                    background: 'var(--surface)', border: '1px solid var(--border)',
-                    color: 'var(--text-muted)',
-                  }}>{p}</span>
+                  <a
+                    key={i}
+                    href={`https://scholar.google.com/scholar?q=${encodeURIComponent(p)}`}
+                    target="_blank"
+                    rel="noopener noreferrer"
+                    style={{
+                      fontSize: 11, padding: '2px 8px', borderRadius: 4,
+                      background: 'var(--surface)', border: '1px solid var(--border)',
+                      color: 'var(--accent)', textDecoration: 'none',
+                    }}
+                  >
+                    {p}
+                  </a>
                 ))}
               </div>
+            </div>
+          )}
+
+          {/* Legacy why/pitfall (only shown if no main_risk) */}
+          {!idea.main_risk && (idea.why || idea.pitfall) && (
+            <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: 12 }}>
+              {idea.why && (
+                <div>
+                  <div style={{ fontSize: 11, fontWeight: 700, color: 'var(--text-muted)', textTransform: 'uppercase', letterSpacing: '0.07em', marginBottom: 4 }}>Why This Matters</div>
+                  <p style={{ fontSize: 12, lineHeight: 1.5, color: 'var(--text)', margin: 0 }}>{idea.why}</p>
+                </div>
+              )}
+              {idea.pitfall && (
+                <div>
+                  <div style={{ fontSize: 11, fontWeight: 700, color: '#f59e0b', textTransform: 'uppercase', letterSpacing: '0.07em', marginBottom: 4 }}>Main Pitfall</div>
+                  <p style={{ fontSize: 12, lineHeight: 1.5, color: 'var(--text)', margin: 0 }}>{idea.pitfall}</p>
+                </div>
+              )}
+            </div>
+          )}
+
+          {/* Main risk callout */}
+          {idea.main_risk && (
+            <div style={{
+              padding: '10px 14px', borderRadius: 6,
+              background: '#f59e0b18', border: '1px solid #f59e0b44',
+              display: 'flex', gap: 10, alignItems: 'flex-start',
+            }}>
+              <span style={{ fontSize: 16, flexShrink: 0 }}>⚠️</span>
+              <div>
+                <div style={{ fontSize: 11, fontWeight: 700, color: '#f59e0b', marginBottom: 3 }}>MAIN RISK</div>
+                <p style={{ fontSize: 13, color: 'var(--text)', margin: 0, lineHeight: 1.5 }}>{idea.main_risk}</p>
+              </div>
+            </div>
+          )}
+
+          {/* First experiment action box */}
+          {idea.first_experiment && (
+            <div style={{
+              padding: '10px 14px', borderRadius: 6,
+              background: 'var(--accent)12', border: '1px solid var(--accent)44',
+            }}>
+              <div style={{ fontSize: 11, fontWeight: 700, color: 'var(--accent)', textTransform: 'uppercase', letterSpacing: '0.07em', marginBottom: 4 }}>
+                First Experiment
+              </div>
+              <p style={{ fontSize: 13, color: 'var(--text)', margin: 0, lineHeight: 1.5, fontStyle: 'italic' }}>
+                {idea.first_experiment}
+              </p>
             </div>
           )}
 
@@ -209,7 +319,7 @@ function IdeaCard({ idea, rank, onPlan }: { idea: IdeaBrief; rank: number; onPla
               borderRadius: 6, cursor: 'pointer', fontSize: 12, fontWeight: 600,
             }}
           >
-            Plan Research
+            Plan Research →
           </button>
         </div>
       )}
