@@ -11,6 +11,8 @@ export interface Paper {
   venue_type?: string | null
   url?: string | null
   pdf_url?: string | null
+  arxiv_url?: string | null
+  s2_url?: string | null
   methods: string[]
   problems: string[]
   datasets: string[]
@@ -49,6 +51,7 @@ export interface StreamMessage {
   type: 'ready' | 'status' | 'paper' | 'progress' | 'analysis_field' | 'model' | 'result' | 'error' | 'done' | 'echo'
     | 'code' | 'token' | 'queries' | 'taxonomy' | 'classification_progress' | 'matrix' | 'trends' | 'idea'
     | 'plan_section' | 'bibtex_entry' | 'stage'
+    | 'paper_found' | 'classified' | 'matrix_init' | 'matrix_update' | 'log' | 'pipeline_counter' | 'validation_error'
   data: unknown
 }
 
@@ -74,6 +77,7 @@ export interface TrendData {
   acceleration: number
   total_papers: number
   avg_citations: number
+  sample_papers?: Array<{ title: string; arxiv_url?: string | null; s2_url?: string | null }>
 }
 
 export interface IdeaScore {
@@ -205,4 +209,28 @@ export interface ResearchPlan {
   threats: string[]
   timeline: Array<{ period: string; task: string }>
   reading_list: Array<{ title: string; reason: string }>
+}
+
+export interface LogEntry {
+  level: 'success' | 'info' | 'warn' | 'error' | 'debug'
+  message: string
+}
+
+export interface PipelineCounter {
+  raw: number
+  unique: number
+  classified: number
+}
+
+export interface ClassifiedEntry {
+  title: string
+  method: string | null
+  problem: string | null
+  straggler: boolean
+}
+
+export interface MatrixCell {
+  method: string
+  problem: string
+  count: number
 }
