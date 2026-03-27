@@ -1,0 +1,63 @@
+[build-system]
+requires = ["setuptools>=68"]
+build-backend = "setuptools.build_meta"
+
+[project]
+name = "research-pilot"
+version = "0.1.0"
+description = "AI-powered end-to-end research co-pilot with 8 specialised agents"
+requires-python = ">=3.11"
+
+dependencies = [
+    # Ingestion
+    "aiohttp>=3.9",
+    "arxiv>=2.1",
+    "beautifulsoup4>=4.12",
+
+    # Processing
+    "thefuzz>=0.22",
+    "bibtexparser>=1.4",
+    "pypdf>=3.0",
+
+    # Analysis
+    "numpy>=1.26",
+    "pandas>=2.2",
+    "scikit-learn>=1.4",
+    "scipy>=1.12",
+
+    # Visualisation
+    "matplotlib>=3.8",
+    "networkx>=3.2",
+
+    # CLI + Utils
+    "click>=8.1",
+    "rich>=13.7",
+    "pyyaml>=6.0",
+
+    # GUI Backend
+    "fastapi>=0.109",
+    "uvicorn>=0.27",
+    "python-dotenv>=1.0",
+    "websockets>=12.0",
+    "pydantic>=2.5",
+]
+
+[project.scripts]
+rp = "research_pilot.cli:cli"
+
+[tool.setuptools.packages.find]
+where = ["."]
+include = ["research_pilot*"]
+
+[tool.pytest.ini_options]
+asyncio_mode = "auto"
+norecursedirs = [
+    "research-pilot-gui/backend/research_pilot",
+    "research-pilot-gui/frontend",
+    "research_pilot.egg-info",
+    "__pycache__",
+    ".git",
+    "node_modules",
+    "data",
+    "docs",
+]

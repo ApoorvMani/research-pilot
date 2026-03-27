@@ -120,6 +120,7 @@ export interface PaperAnalysis {
   summary: string
   text_preview: string
   filepath: string
+  filename?: string
 }
 
 export interface UploadedFile {

@@ -655,6 +655,8 @@ async def _handle_scout(ws: WebSocket, domain: str, topics: list[str]):
 
     # Initialize matrix here so Stage 4 builds it incrementally
     live_matrix = GapMatrix()
+    live_matrix.methods = set(methods_list)
+    live_matrix.problems = set(problems_list)
 
     # -------------------------------------------------------------------------
     # Stage 4 — Classification (batched, 10 per call, with retry)
@@ -694,17 +696,22 @@ async def _handle_scout(ws: WebSocket, domain: str, topics: list[str]):
                 classifications = _parse_json(retry_text, [])
             if isinstance(classifications, list):
                 for item in classifications:
-                    idx = item.get("id", -1)
+                    idx = int(item.get("id", -1))
                     if 0 <= idx < len(batch):
                         paper = batch[idx]
-                        method = item.get("method", "")
-                        problem = item.get("problem", "")
-                        method_valid = method in methods_list
-                        problem_valid = problem in problems_list
+                        method = str(item.get("method", "")).strip()
+                        problem = str(item.get("problem", "")).strip()
+                        
+                        method_match = next((m for m in methods_list if m.lower() == method.lower()), None)
+                        problem_match = next((p for p in problems_list if p.lower() == problem.lower()), None)
+                        
+                        method_valid = method_match is not None
+                        problem_valid = problem_match is not None
+
                         if method_valid:
-                            paper.methods = [method]
+                            paper.methods = [method_match]
                         if problem_valid:
-                            paper.problems = [problem]
+                            paper.problems = [problem_match]
                         # Build matrix incrementally — emit matrix_update per classified cell
                         if paper.methods and paper.problems:
                             live_matrix.add_paper(paper)
@@ -757,12 +764,16 @@ async def _handle_scout(ws: WebSocket, domain: str, topics: list[str]):
                 )
                 reclass = _parse_json(reclass_text, {})
                 if isinstance(reclass, dict):
-                    m = reclass.get("method", "")
-                    prob = reclass.get("problem", "")
-                    if m and m in methods_list:
-                        paper.methods = [m]
-                    if prob and prob in problems_list:
-                        paper.problems = [prob]
+                    m = str(reclass.get("method", "")).strip()
+                    prob = str(reclass.get("problem", "")).strip()
+                    
+                    method_match = next((mx for mx in methods_list if mx.lower() == m.lower()), None)
+                    problem_match = next((px for px in problems_list if px.lower() == prob.lower()), None)
+
+                    if method_match:
+                        paper.methods = [method_match]
+                    if problem_match:
+                        paper.problems = [problem_match]
             except Exception:
                 pass
 

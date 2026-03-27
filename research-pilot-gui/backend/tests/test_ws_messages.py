@@ -1,6 +1,11 @@
 import sys
 import os
-sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
+# Add backend dir (for tools.*) and project root (for research_pilot.*)
+_backend = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
+_root = os.path.dirname(os.path.dirname(_backend))
+for _p in [_backend, _root]:
+    if _p not in sys.path:
+        sys.path.insert(0, _p)
 
 import pytest
 from datetime import datetime

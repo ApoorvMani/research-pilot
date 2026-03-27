@@ -1,0 +1,43 @@
+# Environment / secrets
+.env
+*.env
+.env.*
+
+# Python
+__pycache__/
+*.pyc
+*.pyo
+*.egg-info/
+*.egg
+.pytest_cache/
+.venv/
+venv/
+dist/
+build/
+
+# Node / frontend
+node_modules/
+research-pilot-gui/frontend/dist/
+
+# Vite cache
+research-pilot-gui/frontend/node_modules/
+
+# Data / outputs (local only)
+data/
+research-pilot-gui/backend/data/
+*.db
+*.log
+backend.log
+
+# Temp / OS
+nul
+.DS_Store
+Thumbs.db
+
+# Claude context files
+.claude/
+2026-*.txt
+
+# PDF uploads (potentially large/private)
+*.pdf
+research-pilot-gui/backend/data/papers/

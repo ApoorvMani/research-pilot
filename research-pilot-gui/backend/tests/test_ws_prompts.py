@@ -53,9 +53,16 @@ def test_straggler_loop_exists():
     src = inspect.getsource(ws_module._handle_scout)
     assert "stragglers" in src, "Straggler variable must be defined in _handle_scout"
     assert "RECLASSIFY_PROMPT" in src, "RECLASSIFY_PROMPT must be used in straggler loop"
-    # Verify the re-classification uses max_tokens=200 (not the default 2048)
-    # Find the straggler section
+    # Verify the re-classification uses max_tokens=200 (not the default 2048).
+    # Slice from the first "stragglers" occurrence to the next section marker
+    # (Stage 5 or Stage 6, whichever comes first after stragglers).
     straggler_idx = src.find("stragglers")
-    stage5_idx = src.find("Stage 5")
-    straggler_section = src[straggler_idx:stage5_idx]
+    assert straggler_idx != -1, "stragglers keyword not found"
+    # Find the boundary: first of Stage 5 / Stage 6 that appears AFTER straggler_idx
+    boundaries = [
+        idx for label in ("Stage 5", "Stage 6")
+        if (idx := src.find(label, straggler_idx + 1)) != -1
+    ]
+    end_idx = min(boundaries) if boundaries else len(src)
+    straggler_section = src[straggler_idx:end_idx]
     assert "max_tokens=200" in straggler_section, "Straggler loop must use max_tokens=200"
