@@ -4,7 +4,7 @@
 AI-powered end-to-end research co-pilot with 8 specialised agents. Helps researchers go from idea discovery through literature review, experiment design, execution, analysis, paper writing, and self-review.
 
 ## Architecture
-Hybrid system: Claude handles planning, writing, analysis, and review. Local Python toolkit handles experiments, LaTeX compilation, heavy scraping, and tool automation. Currently building Option A (Claude-only) for analysis logic first, then porting to Option C (hybrid with local toolkit) later.
+Hybrid system: LLMs (Gemini 2.0 Flash primary, Groq fallback, Ollama local) handle planning, writing, analysis, and review. Local Python toolkit handles experiments, LaTeX compilation, heavy scraping, and tool automation. Currently building Option A (LLM-only) for analysis logic first, then porting to Option C (hybrid with local toolkit) later.
 
 ## Key Design Decisions
 - Learning mode: full transparency, rationale at every step, teach-back loops
@@ -131,3 +131,50 @@ The full design is in 6 spec files in this project's knowledge base:
 - Test gap matrix with small synthetic datasets
 - Test BibTeX generation against IEEE format rules
 - Integration test: mock API responses → full pipeline → verify output
+
+## Implementation Status (as of 2026-03-28)
+
+### GUI (research-pilot-gui/)
+Full-stack app is running. Backend: FastAPI + uvicorn. Frontend: React/Vite.
+
+**Frontend pages (15 active + ComingSoon placeholder):** Dashboard, PaperSearch (Papers), PaperReader (Reader), Experiments, AutoRun, Discovery, Journal, Citations, PaperCritic, FocusedScout, Chat, ReviewLoop, FigureCritic, Monitor, Settings
+
+**Backend endpoints built:**
+- All REST CRUD routes (projects, papers, journal, cite, export, results)
+- WebSocket actions: find, analyze, code, scout, cite, plan
+- `/api/critic/run`, `/api/critic/upload-pdf`, `/api/scout/focused`
+- `/api/review/loop`, `/api/figures/critique`
+- `/api/monitor/*` (status, reports, run-now, topics) — APScheduler Mon 02:00
+- `/api/chat`, `/api/chat/memory` — ChatAgent + ResearchMemory
+- `/api/validate` — ValidateAgent (3-call, ≤12k tokens)
+- **Missing:** `/api/autorun/start` + `/api/autorun/summary` (AutoRun page degrades gracefully)
+
+### Research Pilot core library
+**Fully built:** Paper/GapCell/IdeaBrief/SearchSession models, dedup (3-level), bibtex generator, ALL 6 ingestion adapters (SemanticScholar, arXiv, CVE, GitHub, IEEE, WebDiscovery), GapMatrix, scorer, trend detection, SQLite DB with FTS5, orchestrator (CLI), brief_generator, cli.py
+
+**All 8 agent orchestrators built:**
+- `agents/literature/` — snowball, citation_graph, orchestrator
+- `agents/architect/` — protocol, stats plan, orchestrator
+- `agents/runner/` — templates, orchestrator
+- `agents/scribe/` — log_parser, notebook_writer, orchestrator
+- `agents/analyst/` — stats, figures, tables, orchestrator
+- `agents/composer/` — templates, assembler, orchestrator (LaTeX output)
+- `agents/reviewer/` — checkers, orchestrator, review_loop (score-gated 3-round)
+- `agents/critic/` — formatter, MEGA_CRITIC orchestrator
+- `agents/scout/focused_orchestrator.py` — focused domain scout
+
+**Additional modules:**
+- `research_pilot/chat/` — ResearchMemory (SQLite) + ChatAgent
+- `research_pilot/agents/validate/` — ValidateAgent
+- `research_pilot/agents/results_reader.py` — regex metric parsing
+- `research_pilot/autorun/` — ExperimentSpec parser + AutoRunEngine
+- `research_pilot/agents/figure_critic.py` — Gemini Vision figure evaluator
+- `research_pilot/monitor/scooping_monitor.py` — weekly arXiv scoop checker
+
+### Tests
+- 18 test files in `tests/` (core library)
+- 2 test files in `research-pilot-gui/backend/tests/` (WS messages/prompts)
+- Total: 20 test files
+
+### Rate limiting
+`rate_limited_client.py` uses `_gemini_cooldowns` dict for per-key 60s cooldown on 429; pool semaphore (1) + 4.2s spacing for shared-project quota. Do NOT simplify this logic — it was carefully tuned to handle shared Google project RPM limits.

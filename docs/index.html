@@ -1,0 +1,678 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1.0" />
+<title>ResearchPilot — AI Research Co-Pilot</title>
+<meta name="description" content="Your end-to-end AI co-pilot for academic research — from idea discovery to published paper." />
+<link rel="preconnect" href="https://fonts.googleapis.com" />
+<link href="https://fonts.googleapis.com/css2?family=Inter:wght@300;400;500;600;700;800;900&family=JetBrains+Mono:wght@400;500&display=swap" rel="stylesheet" />
+<style>
+/* ── Reset ── */
+*,*::before,*::after{box-sizing:border-box;margin:0;padding:0}
+html{scroll-behavior:smooth;font-size:16px}
+body{font-family:'Inter',system-ui,sans-serif;background:#0F172A;color:#E2E8F0;line-height:1.6;-webkit-font-smoothing:antialiased;overflow-x:hidden}
+img{display:block;max-width:100%}
+a{color:inherit;text-decoration:none}
+
+/* ── Tokens ── */
+:root{
+  --indigo:#4F46E5;--indigo-d:#3730A3;--indigo-l:#818CF8;
+  --cyan:#06B6D4;--cyan-l:#67E8F9;
+  --slate:#0F172A;--slate-8:#1E293B;--slate-7:#334155;
+  --slate-5:#64748B;--slate-3:#CBD5E1;--slate-2:#E2E8F0;
+  --white:#FFFFFF;
+  --green:#10B981;--amber:#F59E0B;--rose:#F43F5E;
+  --radius:12px;
+}
+
+/* ── Scroll animations ── */
+.reveal{opacity:0;transform:translateY(28px);transition:opacity .55s ease,transform .55s ease}
+.reveal.visible{opacity:1;transform:none}
+.reveal-left{opacity:0;transform:translateX(-28px);transition:opacity .55s ease,transform .55s ease}
+.reveal-left.visible{opacity:1;transform:none}
+.reveal-right{opacity:0;transform:translateX(28px);transition:opacity .55s ease,transform .55s ease}
+.reveal-right.visible{opacity:1;transform:none}
+
+/* ── Nav ── */
+nav{position:fixed;top:0;left:0;right:0;z-index:100;padding:0 5vw;height:60px;display:flex;align-items:center;justify-content:space-between;background:rgba(15,23,42,.85);backdrop-filter:blur(12px);border-bottom:1px solid rgba(255,255,255,.06)}
+.nav-logo{display:flex;align-items:center;gap:10px;font-weight:800;font-size:17px;color:#fff;letter-spacing:-.3px}
+.nav-logo-icon{width:32px;height:32px;background:linear-gradient(135deg,var(--indigo),var(--cyan));border-radius:8px;display:flex;align-items:center;justify-content:center;font-size:16px}
+.nav-links{display:flex;gap:28px;list-style:none}
+.nav-links a{font-size:13px;font-weight:500;color:var(--slate-3);transition:color .15s}
+.nav-links a:hover{color:#fff}
+.nav-cta{background:var(--indigo);color:#fff;border:none;border-radius:7px;padding:8px 18px;font-size:13px;font-weight:700;cursor:pointer;font-family:inherit;transition:background .15s}
+.nav-cta:hover{background:var(--indigo-d)}
+@media(max-width:768px){.nav-links{display:none}}
+
+/* ── Sections ── */
+section{padding:96px 5vw}
+.container{max-width:1100px;margin:0 auto}
+.section-tag{display:inline-flex;align-items:center;gap:6px;font-size:11px;font-weight:700;text-transform:uppercase;letter-spacing:.12em;color:var(--indigo-l);margin-bottom:12px}
+.section-tag::before{content:'';width:20px;height:2px;background:var(--indigo-l);border-radius:1px}
+.section-title{font-size:clamp(28px,4vw,42px);font-weight:800;color:#fff;letter-spacing:-.8px;line-height:1.15;margin-bottom:14px}
+.section-sub{font-size:16px;color:var(--slate-5);max-width:540px;line-height:1.7}
+
+/* ── Gradient text ── */
+.grad{background:linear-gradient(90deg,var(--indigo-l),var(--cyan-l));-webkit-background-clip:text;-webkit-text-fill-color:transparent;background-clip:text}
+
+/* ── Hero ── */
+#hero{min-height:100vh;display:flex;align-items:center;padding:80px 5vw 60px;background:radial-gradient(ellipse 80% 60% at 50% -10%,rgba(79,70,229,.25) 0%,transparent 60%),radial-gradient(ellipse 60% 40% at 90% 80%,rgba(6,182,212,.12) 0%,transparent 60%),var(--slate)}
+.hero-inner{max-width:1100px;margin:0 auto;width:100%}
+.hero-badge{display:inline-flex;align-items:center;gap:7px;background:rgba(79,70,229,.15);border:1px solid rgba(79,70,229,.35);border-radius:20px;padding:5px 14px;font-size:11px;font-weight:600;color:var(--indigo-l);letter-spacing:.08em;text-transform:uppercase;margin-bottom:28px}
+.hero-title{font-size:clamp(40px,6vw,72px);font-weight:900;color:#fff;letter-spacing:-2px;line-height:1.05;margin-bottom:18px}
+.hero-sub{font-size:clamp(15px,1.8vw,19px);color:var(--slate-5);max-width:500px;line-height:1.65;margin-bottom:36px}
+.hero-btns{display:flex;gap:14px;flex-wrap:wrap;margin-bottom:52px}
+.btn-primary{background:linear-gradient(135deg,var(--indigo),var(--indigo-d));color:#fff;padding:13px 28px;border-radius:9px;font-size:14px;font-weight:700;letter-spacing:.02em;border:none;cursor:pointer;font-family:inherit;transition:opacity .15s}
+.btn-primary:hover{opacity:.88}
+.btn-secondary{background:rgba(255,255,255,.06);border:1px solid rgba(255,255,255,.12);color:var(--slate-3);padding:13px 28px;border-radius:9px;font-size:14px;font-weight:600;cursor:pointer;font-family:inherit;transition:background .15s}
+.btn-secondary:hover{background:rgba(255,255,255,.1)}
+.hero-stats{display:grid;grid-template-columns:repeat(4,1fr);gap:16px;margin-bottom:52px;max-width:700px}
+.hero-stat{background:rgba(255,255,255,.04);border:1px solid rgba(255,255,255,.07);border-radius:10px;padding:16px;text-align:center}
+.hero-stat-num{font-size:30px;font-weight:900;line-height:1.1}
+.hero-stat-label{font-size:10px;font-weight:600;color:var(--slate-5);text-transform:uppercase;letter-spacing:.06em;margin-top:3px}
+.hero-screenshot{border-radius:14px;border:1px solid rgba(255,255,255,.08);overflow:hidden;box-shadow:0 32px 80px rgba(0,0,0,.5);width:100%;max-width:960px}
+.hero-screenshot img{width:100%;object-fit:cover}
+@media(max-width:600px){.hero-stats{grid-template-columns:repeat(2,1fr)}}
+
+/* ── Problem ── */
+#problem{background:var(--slate-8)}
+.pain-grid{display:grid;grid-template-columns:repeat(2,1fr);gap:16px;margin:36px 0}
+.pain-card{background:rgba(244,63,94,.06);border:1px solid rgba(244,63,94,.2);border-left:4px solid var(--rose);border-radius:var(--radius);padding:20px 22px}
+.pain-card h4{font-size:13.5px;font-weight:700;color:#FDA4AF;margin-bottom:7px;display:flex;align-items:center;gap:7px}
+.pain-card p{font-size:12.5px;color:var(--slate-5);line-height:1.65}
+.stat-banner{background:linear-gradient(135deg,rgba(79,70,229,.15),rgba(6,182,212,.1));border:1px solid rgba(79,70,229,.2);border-radius:var(--radius);padding:28px 32px;display:grid;grid-template-columns:repeat(3,1fr);gap:0;margin-top:8px}
+.stat-item{text-align:center;padding:0 20px;border-right:1px solid rgba(255,255,255,.07)}
+.stat-item:last-child{border-right:none}
+.stat-num{font-size:38px;font-weight:900;line-height:1.1}
+.stat-label{font-size:11px;color:var(--slate-5);margin-top:5px;line-height:1.4}
+@media(max-width:640px){.pain-grid{grid-template-columns:1fr}.stat-banner{grid-template-columns:1fr;gap:16px}.stat-item{border-right:none;border-bottom:1px solid rgba(255,255,255,.07);padding:12px 0}.stat-item:last-child{border-bottom:none}}
+
+/* ── Solution ── */
+#solution{background:var(--slate)}
+.solution-hero{background:linear-gradient(135deg,rgba(79,70,229,.1),rgba(6,182,212,.07));border:1px solid rgba(79,70,229,.2);border-radius:14px;padding:28px 32px;display:flex;gap:20px;align-items:flex-start;margin-bottom:28px}
+.sol-icon{width:52px;height:52px;background:linear-gradient(135deg,var(--indigo),var(--cyan));border-radius:13px;display:flex;align-items:center;justify-content:center;font-size:24px;flex-shrink:0}
+.solution-hero h3{font-size:18px;font-weight:800;color:#fff;margin-bottom:8px}
+.solution-hero p{font-size:13.5px;color:var(--slate-5);line-height:1.7}
+.value-grid{display:grid;grid-template-columns:repeat(3,1fr);gap:14px;margin-bottom:28px}
+.value-card{background:var(--slate-8);border:1px solid rgba(255,255,255,.07);border-radius:var(--radius);padding:18px 20px;transition:border-color .2s,transform .2s}
+.value-card:hover{border-color:var(--indigo);transform:translateY(-3px)}
+.value-card-icon{font-size:22px;margin-bottom:9px}
+.value-card h4{font-size:13px;font-weight:700;color:#fff;margin-bottom:5px}
+.value-card p{font-size:11.5px;color:var(--slate-5);line-height:1.55}
+.solution-img{border-radius:12px;border:1px solid rgba(255,255,255,.08);overflow:hidden;box-shadow:0 16px 48px rgba(0,0,0,.4)}
+.solution-img img{width:100%}
+@media(max-width:768px){.value-grid{grid-template-columns:1fr 1fr}.solution-hero{flex-direction:column}}
+@media(max-width:480px){.value-grid{grid-template-columns:1fr}}
+
+/* ── Agents ── */
+#agents{background:var(--slate-8)}
+.agents-grid{display:grid;grid-template-columns:repeat(2,1fr);gap:16px;margin-top:36px}
+.agent-card{background:var(--slate);border:1px solid rgba(255,255,255,.07);border-radius:var(--radius);padding:20px 22px;display:flex;gap:14px;align-items:flex-start;position:relative;overflow:hidden;transition:transform .2s,border-color .2s}
+.agent-card:hover{transform:translateY(-3px);border-color:rgba(255,255,255,.15)}
+.agent-card::before{content:'';position:absolute;top:0;left:0;width:3px;height:100%;border-radius:var(--radius) 0 0 var(--radius)}
+.agent-card:nth-child(1)::before{background:#6366F1}
+.agent-card:nth-child(2)::before{background:#06B6D4}
+.agent-card:nth-child(3)::before{background:#10B981}
+.agent-card:nth-child(4)::before{background:#F59E0B}
+.agent-card:nth-child(5)::before{background:#8B5CF6}
+.agent-card:nth-child(6)::before{background:#EC4899}
+.agent-card:nth-child(7)::before{background:#14B8A6}
+.agent-card:nth-child(8)::before{background:#F97316}
+.agent-num{font-size:11px;font-weight:800;color:var(--slate-5);background:var(--slate-8);border-radius:6px;width:26px;height:26px;display:flex;align-items:center;justify-content:center;flex-shrink:0}
+.agent-icon{font-size:22px;flex-shrink:0}
+.agent-body h4{font-size:13.5px;font-weight:700;color:#fff;margin-bottom:5px}
+.agent-body p{font-size:12px;color:var(--slate-5);line-height:1.55;margin-bottom:8px}
+.agent-tags{display:flex;flex-wrap:wrap;gap:5px}
+.agent-tag{font-size:10px;font-weight:600;padding:2px 8px;border-radius:20px;background:rgba(255,255,255,.05);color:var(--slate-3);border:1px solid rgba(255,255,255,.07)}
+@media(max-width:640px){.agents-grid{grid-template-columns:1fr}}
+
+/* ── Pipeline ── */
+#pipeline{background:var(--slate)}
+.pipeline-wrap{margin-top:36px}
+.pipeline-steps{display:flex;align-items:stretch;gap:0;overflow-x:auto;padding-bottom:8px;margin-bottom:28px}
+.pipeline-step{flex:1;min-width:90px;background:var(--slate-8);border:1px solid rgba(255,255,255,.07);border-radius:10px;padding:16px 10px;text-align:center;position:relative;margin-right:24px;flex-shrink:0}
+.pipeline-step:last-child{margin-right:0}
+.pipeline-step::after{content:'→';position:absolute;right:-18px;top:50%;transform:translateY(-50%);color:var(--indigo-l);font-size:16px;font-weight:700}
+.pipeline-step:last-child::after{display:none}
+.pipeline-step-icon{font-size:20px;margin-bottom:6px}
+.pipeline-step-name{font-size:10.5px;font-weight:700;color:#fff;text-transform:uppercase;letter-spacing:.05em;margin-bottom:3px}
+.pipeline-step-desc{font-size:10px;color:var(--slate-5);line-height:1.4}
+.pipeline-img{border-radius:12px;border:1px solid rgba(255,255,255,.08);overflow:hidden}
+.pipeline-img img{width:100%}
+.two-col{display:grid;grid-template-columns:1fr 1fr;gap:16px;margin-top:24px}
+.info-box{background:var(--slate-8);border:1px solid rgba(255,255,255,.07);border-radius:var(--radius);padding:20px 22px}
+.info-box h4{font-size:13px;font-weight:700;color:#fff;margin-bottom:12px;display:flex;align-items:center;gap:7px}
+.info-box ul{list-style:none;display:flex;flex-direction:column;gap:8px}
+.info-box ul li{font-size:12px;color:var(--slate-3);display:flex;align-items:flex-start;gap:7px;line-height:1.45}
+.info-box ul li::before{content:'✓';color:var(--green);font-weight:700;flex-shrink:0}
+@media(max-width:640px){.two-col{grid-template-columns:1fr}}
+
+/* ── Architecture ── */
+#architecture{background:var(--slate-8)}
+.arch-diagram{background:#0B1120;border:1px solid rgba(255,255,255,.06);border-radius:14px;padding:28px 32px;margin:36px 0;position:relative;overflow:hidden}
+.arch-diagram::before{content:'';position:absolute;top:-80px;right:-80px;width:300px;height:300px;background:radial-gradient(circle,rgba(79,70,229,.12) 0%,transparent 70%)}
+.arch-layer-label{font-size:9px;font-weight:700;text-transform:uppercase;letter-spacing:.12em;color:var(--slate-5);margin-bottom:10px}
+.arch-row{display:flex;gap:8px;flex-wrap:wrap;margin-bottom:14px}
+.arch-row:last-child{margin-bottom:0}
+.arch-node{background:rgba(255,255,255,.04);border:1px solid rgba(255,255,255,.08);border-radius:7px;padding:8px 14px;font-size:11px;font-weight:600;color:#CBD5E1;white-space:nowrap}
+.arch-node.accent{background:rgba(79,70,229,.18);border-color:rgba(79,70,229,.35);color:var(--indigo-l)}
+.arch-node.cyan{background:rgba(6,182,212,.13);border-color:rgba(6,182,212,.3);color:var(--cyan-l)}
+.arch-node.green{background:rgba(16,185,129,.13);border-color:rgba(16,185,129,.3);color:#6EE7B7}
+.arch-divider{border:none;border-top:1px dashed rgba(255,255,255,.07);margin:14px 0}
+.tech-grid{display:grid;grid-template-columns:repeat(4,1fr);gap:12px}
+.tech-card{background:var(--slate);border:1px solid rgba(255,255,255,.07);border-radius:10px;padding:14px 16px;text-align:center;transition:border-color .2s}
+.tech-card:hover{border-color:var(--indigo)}
+.tech-card-icon{font-size:20px;margin-bottom:6px}
+.tech-card-name{font-size:11.5px;font-weight:700;color:#fff;margin-bottom:3px}
+.tech-card-desc{font-size:10px;color:var(--slate-5);line-height:1.4}
+@media(max-width:640px){.tech-grid{grid-template-columns:repeat(2,1fr)}}
+
+/* ── Screenshots ── */
+#screenshots{background:var(--slate)}
+.ss-grid{display:grid;grid-template-columns:repeat(3,1fr);gap:16px;margin-top:36px}
+.ss-item{border-radius:var(--radius);overflow:hidden;border:1px solid rgba(255,255,255,.07);position:relative;aspect-ratio:16/10;transition:transform .2s,border-color .2s;cursor:zoom-in}
+.ss-item:hover{transform:translateY(-4px);border-color:var(--indigo)}
+.ss-item img{width:100%;height:100%;object-fit:cover}
+.ss-caption{position:absolute;bottom:0;left:0;right:0;background:linear-gradient(transparent,rgba(15,23,42,.9));padding:20px 14px 12px;font-size:12px;font-weight:600;color:#fff;opacity:0;transform:translateY(8px);transition:opacity .2s,transform .2s}
+.ss-item:hover .ss-caption{opacity:1;transform:none}
+/* Lightbox */
+#lightbox{display:none;position:fixed;inset:0;z-index:1000;background:rgba(0,0,0,.88);backdrop-filter:blur(6px);align-items:center;justify-content:center;cursor:zoom-out}
+#lightbox.open{display:flex}
+#lightbox img{max-width:92vw;max-height:88vh;border-radius:10px;box-shadow:0 24px 80px rgba(0,0,0,.7);object-fit:contain}
+#lightbox-caption{position:fixed;bottom:24px;left:50%;transform:translateX(-50%);background:rgba(15,23,42,.85);color:#e2e8f0;padding:8px 20px;border-radius:20px;font-size:13px;font-weight:600;pointer-events:none}
+#lightbox-close{position:fixed;top:20px;right:24px;background:rgba(255,255,255,.1);border:none;color:#fff;width:36px;height:36px;border-radius:50%;font-size:20px;cursor:pointer;display:flex;align-items:center;justify-content:center;transition:background .2s}
+#lightbox-close:hover{background:rgba(255,255,255,.25)}
+@media(max-width:768px){.ss-grid{grid-template-columns:repeat(2,1fr)}}
+@media(max-width:480px){.ss-grid{grid-template-columns:1fr}}
+
+/* ── Pitch ── */
+#pitch{background:var(--slate-8)}
+.pitch-hero{background:linear-gradient(160deg,#0B1120 0%,#13114A 100%);border-radius:16px;padding:40px 44px;margin-bottom:28px;position:relative;overflow:hidden}
+.pitch-hero::before{content:'';position:absolute;top:-60px;right:-60px;width:280px;height:280px;background:radial-gradient(circle,rgba(6,182,212,.12) 0%,transparent 70%)}
+.pitch-hero h2{font-size:clamp(22px,3vw,32px);font-weight:800;color:#fff;letter-spacing:-.5px;line-height:1.2;margin-bottom:14px;position:relative;z-index:1;max-width:480px}
+.pitch-hero p{font-size:14px;color:var(--slate-5);max-width:520px;line-height:1.7;position:relative;z-index:1}
+.audience-grid{display:grid;grid-template-columns:repeat(3,1fr);gap:14px;margin-bottom:24px}
+.audience-card{background:var(--slate);border:1px solid rgba(255,255,255,.07);border-radius:var(--radius);padding:20px;text-align:center;transition:border-color .2s,transform .2s}
+.audience-card:hover{border-color:var(--indigo);transform:translateY(-3px)}
+.audience-card-icon{font-size:28px;margin-bottom:9px}
+.audience-card h4{font-size:13px;font-weight:700;color:#fff;margin-bottom:6px}
+.audience-card p{font-size:11.5px;color:var(--slate-5);line-height:1.55}
+.differentiators{background:rgba(16,185,129,.06);border:1px solid rgba(16,185,129,.2);border-radius:var(--radius);padding:22px 26px}
+.differentiators h4{font-size:13px;font-weight:700;color:#6EE7B7;margin-bottom:14px}
+.diff-grid{display:grid;grid-template-columns:1fr 1fr;gap:12px}
+.diff-item{display:flex;gap:10px;align-items:flex-start}
+.diff-check{width:20px;height:20px;background:var(--green);border-radius:50%;display:flex;align-items:center;justify-content:center;font-size:10px;color:#fff;font-weight:700;flex-shrink:0;margin-top:1px}
+.diff-item p{font-size:12px;color:var(--slate-3);line-height:1.55}
+.diff-item strong{color:#fff;font-weight:700}
+@media(max-width:768px){.audience-grid{grid-template-columns:1fr}.diff-grid{grid-template-columns:1fr}}
+
+/* ── Roadmap ── */
+#roadmap{background:var(--slate)}
+.roadmap-wrap{display:grid;grid-template-columns:1fr 1fr;gap:40px;margin-top:36px;align-items:start}
+.roadmap-timeline{position:relative;padding-left:32px}
+.roadmap-timeline::before{content:'';position:absolute;left:10px;top:0;bottom:0;width:2px;background:linear-gradient(180deg,var(--indigo),var(--cyan));border-radius:1px}
+.roadmap-item{position:relative;margin-bottom:28px;padding-left:20px}
+.roadmap-item:last-child{margin-bottom:0}
+.roadmap-dot{position:absolute;left:-26px;top:5px;width:14px;height:14px;border-radius:50%;border:2px solid var(--slate)}
+.roadmap-dot.done{background:var(--green);box-shadow:0 0 0 3px rgba(16,185,129,.25)}
+.roadmap-dot.now{background:var(--amber);box-shadow:0 0 0 3px rgba(245,158,11,.3)}
+.roadmap-dot.next{background:var(--indigo);box-shadow:0 0 0 3px rgba(79,70,229,.25)}
+.roadmap-dot.future{background:var(--slate-5)}
+.roadmap-phase{font-size:10px;font-weight:700;text-transform:uppercase;letter-spacing:.1em;margin-bottom:4px}
+.roadmap-phase.done{color:var(--green)}
+.roadmap-phase.now{color:var(--amber)}
+.roadmap-phase.next{color:var(--indigo-l)}
+.roadmap-phase.future{color:var(--slate-5)}
+.roadmap-title{font-size:15px;font-weight:700;color:#fff;margin-bottom:6px}
+.roadmap-chips{display:flex;flex-wrap:wrap;gap:6px}
+.roadmap-chip{font-size:10.5px;font-weight:500;padding:3px 10px;border-radius:20px;background:rgba(255,255,255,.05);color:var(--slate-3);border:1px solid rgba(255,255,255,.08)}
+.roadmap-chip.done{background:rgba(16,185,129,.1);color:#6EE7B7;border-color:rgba(16,185,129,.25)}
+.roadmap-chip.now{background:rgba(245,158,11,.1);color:#FCD34D;border-color:rgba(245,158,11,.25)}
+.roadmap-chip.next{background:rgba(79,70,229,.1);color:var(--indigo-l);border-color:rgba(79,70,229,.25)}
+.roadmap-side{display:flex;flex-direction:column;gap:16px}
+.roadmap-ss{border-radius:var(--radius);overflow:hidden;border:1px solid rgba(255,255,255,.07)}
+.roadmap-ss img{width:100%}
+.principles-box{background:var(--slate-8);border:1px solid rgba(255,255,255,.07);border-radius:var(--radius);padding:20px 22px}
+@media(max-width:768px){.roadmap-wrap{grid-template-columns:1fr}}
+
+/* ── CTA ── */
+#cta{background:radial-gradient(ellipse 80% 60% at 50% 50%,rgba(79,70,229,.2) 0%,transparent 65%),linear-gradient(160deg,#0B1120 0%,#13114A 50%,#0B1120 100%);padding:120px 5vw;text-align:center}
+#cta .cta-logo{width:72px;height:72px;background:linear-gradient(135deg,var(--indigo),var(--cyan));border-radius:20px;display:flex;align-items:center;justify-content:center;font-size:34px;margin:0 auto 28px}
+#cta h2{font-size:clamp(36px,5vw,58px);font-weight:900;color:#fff;letter-spacing:-1.5px;line-height:1.05;margin-bottom:16px}
+#cta p{font-size:16px;color:var(--slate-5);max-width:400px;margin:0 auto 40px;line-height:1.7}
+.cta-btns{display:flex;gap:14px;justify-content:center;flex-wrap:wrap;margin-bottom:56px}
+.cta-ss{border-radius:14px;overflow:hidden;border:1px solid rgba(255,255,255,.08);max-width:900px;margin:0 auto 56px;box-shadow:0 24px 64px rgba(0,0,0,.4)}
+.cta-ss img{width:100%}
+footer{border-top:1px solid rgba(255,255,255,.07);padding-top:24px;display:flex;justify-content:center;gap:48px;flex-wrap:wrap}
+.footer-item{text-align:center}
+.footer-item span{display:block;font-size:10px;font-weight:700;text-transform:uppercase;letter-spacing:.1em;color:var(--slate-5);margin-bottom:3px}
+.footer-item p{font-size:13px;font-weight:500;color:var(--slate-3)}
+</style>
+</head>
+<body>
+
+<!-- NAV -->
+<nav>
+  <div class="nav-logo">
+    <div class="nav-logo-icon">🧠</div>
+    ResearchPilot
+  </div>
+  <ul class="nav-links">
+    <li><a href="#problem">Problem</a></li>
+    <li><a href="#solution">Solution</a></li>
+    <li><a href="#agents">Agents</a></li>
+    <li><a href="#screenshots">Gallery</a></li>
+    <li><a href="#pitch">Pitch</a></li>
+    <li><a href="#roadmap">Roadmap</a></li>
+  </ul>
+  <a href="#cta"><button class="nav-cta">Try Alpha →</button></a>
+</nav>
+
+<!-- HERO -->
+<section id="hero">
+  <div class="hero-inner">
+    <div class="hero-badge reveal">🔬 AI Research Tool &nbsp;·&nbsp; 2025–2026</div>
+    <h1 class="hero-title reveal">Research<span class="grad">Pilot</span></h1>
+    <p class="hero-sub reveal">Your end-to-end AI co-pilot for academic research — from idea discovery to published paper.</p>
+    <div class="hero-stats reveal">
+      <div class="hero-stat"><div class="hero-stat-num grad">8</div><div class="hero-stat-label">AI Agents</div></div>
+      <div class="hero-stat"><div class="hero-stat-num grad">15</div><div class="hero-stat-label">GUI Pages</div></div>
+      <div class="hero-stat"><div class="hero-stat-num grad">20</div><div class="hero-stat-label">Test Files</div></div>
+      <div class="hero-stat"><div class="hero-stat-num grad">100%</div><div class="hero-stat-label">Free Sources</div></div>
+    </div>
+    <div class="hero-btns reveal">
+      <a href="#solution"><button class="btn-primary">See How It Works →</button></a>
+      <a href="#agents"><button class="btn-secondary">Explore the 8 Agents</button></a>
+    </div>
+    <div class="hero-screenshot reveal">
+      <img src="screenshots/dashboard.png" alt="ResearchPilot Dashboard" />
+    </div>
+  </div>
+</section>
+
+<!-- PROBLEM -->
+<section id="problem">
+  <div class="container">
+    <div class="section-tag reveal">The Problem</div>
+    <h2 class="section-title reveal">Academic research is<br>painfully slow &amp; fragmented</h2>
+    <p class="section-sub reveal">Researchers spend months just getting started — navigating disconnected tools, drowning in papers, and manually hunting for gaps that may not even exist.</p>
+    <div class="pain-grid">
+      <div class="pain-card reveal">
+        <h4>📚 Literature Overload</h4>
+        <p>Thousands of papers across arXiv, Semantic Scholar, IEEE, and conference sites. No single tool aggregates, deduplicates, and classifies them for a specific research question.</p>
+      </div>
+      <div class="pain-card reveal">
+        <h4>🔍 Gap Discovery is Manual</h4>
+        <p>Identifying genuine research gaps requires reading dozens of papers and mentally constructing a method×problem matrix. This takes weeks and is highly error-prone.</p>
+      </div>
+      <div class="pain-card reveal">
+        <h4>⚙️ Reproducibility Crisis</h4>
+        <p>Even when gaps are found, designing reproducible experiments, writing statistical plans, and generating executable code are separate, disconnected tasks.</p>
+      </div>
+      <div class="pain-card reveal">
+        <h4>✍️ Writing &amp; Review Bottlenecks</h4>
+        <p>Paper writing, BibTeX management, IEEE formatting, and adversarial self-review are done ad hoc — with no systematic assist or automated quality gate.</p>
+      </div>
+    </div>
+    <div class="stat-banner reveal">
+      <div class="stat-item"><div class="stat-num grad">80%</div><div class="stat-label">of research time spent on<br>literature review &amp; discovery</div></div>
+      <div class="stat-item"><div class="stat-num grad">6–18mo</div><div class="stat-label">average time from idea<br>to submitted paper</div></div>
+      <div class="stat-item"><div class="stat-num grad">70%</div><div class="stat-label">of papers cannot be<br>independently reproduced</div></div>
+    </div>
+  </div>
+</section>
+
+<!-- SOLUTION -->
+<section id="solution">
+  <div class="container">
+    <div class="section-tag reveal">The Solution</div>
+    <h2 class="section-title reveal">One co-pilot.<br>The entire research lifecycle.</h2>
+    <p class="section-sub reveal">ResearchPilot is an AI-powered full-stack application that takes a researcher from raw idea all the way to a publish-ready IEEE paper — with human oversight at every key stage.</p>
+    <div class="solution-hero reveal">
+      <div class="sol-icon">🚀</div>
+      <div>
+        <h3>AI does the heavy lifting. You stay in control.</h3>
+        <p>ResearchPilot combines a React GUI, a FastAPI backend, and a cascade of LLM providers (Gemini 2.0 Flash → Groq → Ollama) to orchestrate 8 specialised agents. Each agent handles a distinct research phase, communicating through a shared SQLite knowledge base and real-time WebSocket stream. Researchers approve decisions at key stage gates — the system teaches, it doesn't just execute.</p>
+      </div>
+    </div>
+    <div class="value-grid">
+      <div class="value-card reveal"><div class="value-card-icon">🔭</div><h4>Aggressive Discovery</h4><p>8+ sources: arXiv, Semantic Scholar, IEEE, CVE/NVD, GitHub, CrossRef, DBLP, web scraping. 3-level fuzzy dedup.</p></div>
+      <div class="value-card reveal"><div class="value-card-icon">🗺️</div><h4>Live Gap Matrix</h4><p>3D method × problem × dataset sparse matrix. Animated taxonomy tree. Novelty, feasibility and impact scoring.</p></div>
+      <div class="value-card reveal"><div class="value-card-icon">🧪</div><h4>Reproducible Experiments</h4><p>Auto-generates executable Python scripts, variant loops, and statistical plans ready to run locally.</p></div>
+      <div class="value-card reveal"><div class="value-card-icon">📝</div><h4>IEEE LaTeX Output</h4><p>Section-by-section paper generation with IEEEtran.cls, auto BibTeX, and citation chain graph.</p></div>
+      <div class="value-card reveal"><div class="value-card-icon">🛡️</div><h4>Adversarial Self-Review</h4><p>10-step MEGA_CRITIC: anomaly scan, claim cross-reference, self-citation audit, multi-angle stress test.</p></div>
+      <div class="value-card reveal"><div class="value-card-icon">🔔</div><h4>Scooping Monitor</h4><p>Weekly scheduled arXiv scanner checks if your research area has been published — alerts before you get scooped.</p></div>
+    </div>
+    <div class="solution-img reveal">
+      <img src="screenshots/discovery.png" alt="Discovery — gap matrix" />
+    </div>
+  </div>
+</section>
+
+<!-- 8 AGENTS -->
+<section id="agents">
+  <div class="container">
+    <div class="section-tag reveal">The 8 Agents</div>
+    <h2 class="section-title reveal">A specialised agent for every research phase</h2>
+    <p class="section-sub reveal">Each agent owns one phase of the pipeline, teaches the researcher why it makes each decision, and hands off cleanly to the next.</p>
+    <div class="agents-grid">
+      <div class="agent-card reveal">
+        <div class="agent-num">01</div><div class="agent-icon">🔭</div>
+        <div class="agent-body"><h4>Idea Scout</h4><p>7-stage discovery engine — gap matrix construction, trend detection, novelty scoring, and IdeaBrief generation across 8+ sources.</p><div class="agent-tags"><span class="agent-tag">Gap Matrix</span><span class="agent-tag">Trend Detection</span><span class="agent-tag">Novelty Score</span></div></div>
+      </div>
+      <div class="agent-card reveal">
+        <div class="agent-num">02</div><div class="agent-icon">📚</div>
+        <div class="agent-body"><h4>Literature Agent</h4><p>Systematic search with snowballing, taxonomy building, D3 citation chain graph, and gap confirmation against the IdeaBrief.</p><div class="agent-tags"><span class="agent-tag">Snowballing</span><span class="agent-tag">Citation Graph</span><span class="agent-tag">D3 Viz</span></div></div>
+      </div>
+      <div class="agent-card reveal">
+        <div class="agent-num">03</div><div class="agent-icon">📐</div>
+        <div class="agent-body"><h4>Experiment Architect</h4><p>Designs protocol, research questions, variables, control conditions, and full statistical plan with sample size rationale.</p><div class="agent-tags"><span class="agent-tag">RQs &amp; Hypotheses</span><span class="agent-tag">Statistical Plan</span></div></div>
+      </div>
+      <div class="agent-card reveal">
+        <div class="agent-num">04</div><div class="agent-icon">⚗️</div>
+        <div class="agent-body"><h4>Experiment Runner</h4><p>Auto-generates executable Python scripts from experiment specs. AutoRunEngine supports N-variant loops with quota guarding and best-result tracking.</p><div class="agent-tags"><span class="agent-tag">AutoRun</span><span class="agent-tag">Variant Loop</span><span class="agent-tag">Quota Guard</span></div></div>
+      </div>
+      <div class="agent-card reveal">
+        <div class="agent-num">05</div><div class="agent-icon">📓</div>
+        <div class="agent-body"><h4>Scribe</h4><p>Continuous timestamped lab notebook documentation. Records decisions, rationales, results, and revisions to a structured journal.</p><div class="agent-tags"><span class="agent-tag">Lab Notebook</span><span class="agent-tag">Audit Trail</span></div></div>
+      </div>
+      <div class="agent-card reveal">
+        <div class="agent-num">06</div><div class="agent-icon">📈</div>
+        <div class="agent-body"><h4>Analyst</h4><p>Statistical analysis of results. Regex metric parsing with LLM fallback. Gemini Vision figure evaluation with quality scores and improvement suggestions.</p><div class="agent-tags"><span class="agent-tag">Figure Critic</span><span class="agent-tag">Gemini Vision</span><span class="agent-tag">Metrics</span></div></div>
+      </div>
+      <div class="agent-card reveal">
+        <div class="agent-num">07</div><div class="agent-icon">✍️</div>
+        <div class="agent-body"><h4>Paper Composer</h4><p>IEEE-formatted LaTeX paper generation section by section. Auto-generates BibTeX, Related Work draft, and submission checklist.</p><div class="agent-tags"><span class="agent-tag">IEEEtran</span><span class="agent-tag">LaTeX</span><span class="agent-tag">BibTeX</span></div></div>
+      </div>
+      <div class="agent-card reveal">
+        <div class="agent-num">08</div><div class="agent-icon">🛡️</div>
+        <div class="agent-body"><h4>Reviewer</h4><p>10-step adversarial MEGA_CRITIC: anomaly scan, claim verification, self-citation audit, plus a score-gated 3-round review loop (exit at score ≥ 6).</p><div class="agent-tags"><span class="agent-tag">Adversarial</span><span class="agent-tag">Score Gate</span><span class="agent-tag">3-Round Loop</span></div></div>
+      </div>
+    </div>
+  </div>
+</section>
+
+<!-- PIPELINE -->
+<section id="pipeline">
+  <div class="container">
+    <div class="section-tag reveal">How It Works</div>
+    <h2 class="section-title reveal">End-to-end research pipeline</h2>
+    <p class="section-sub reveal">Eight agents, one shared knowledge base, real-time WebSocket streaming to the GUI — with human stage gates throughout.</p>
+    <div class="pipeline-wrap">
+      <div class="pipeline-steps reveal">
+        <div class="pipeline-step"><div class="pipeline-step-icon">💡</div><div class="pipeline-step-name">Idea</div><div class="pipeline-step-desc">Domain input</div></div>
+        <div class="pipeline-step"><div class="pipeline-step-icon">🔭</div><div class="pipeline-step-name">Scout</div><div class="pipeline-step-desc">Gap matrix</div></div>
+        <div class="pipeline-step"><div class="pipeline-step-icon">📚</div><div class="pipeline-step-name">Literature</div><div class="pipeline-step-desc">Snowball</div></div>
+        <div class="pipeline-step"><div class="pipeline-step-icon">📐</div><div class="pipeline-step-name">Design</div><div class="pipeline-step-desc">Protocol</div></div>
+        <div class="pipeline-step"><div class="pipeline-step-icon">⚗️</div><div class="pipeline-step-name">Run</div><div class="pipeline-step-desc">Execute</div></div>
+        <div class="pipeline-step"><div class="pipeline-step-icon">📊</div><div class="pipeline-step-name">Analyse</div><div class="pipeline-step-desc">Stats &amp; figures</div></div>
+        <div class="pipeline-step"><div class="pipeline-step-icon">✍️</div><div class="pipeline-step-name">Write</div><div class="pipeline-step-desc">IEEE LaTeX</div></div>
+        <div class="pipeline-step"><div class="pipeline-step-icon">🛡️</div><div class="pipeline-step-name">Review</div><div class="pipeline-step-desc">Adversarial</div></div>
+      </div>
+      <div class="pipeline-img reveal">
+        <img src="screenshots/experiments.png" alt="Experiments — live execution log" />
+      </div>
+      <div class="two-col">
+        <div class="info-box reveal">
+          <h4>🔗 Data Sources (all free)</h4>
+          <ul>
+            <li>Semantic Scholar — paper metadata &amp; citations</li>
+            <li>arXiv — preprints with full-text access</li>
+            <li>CVE / NVD — security vulnerability data</li>
+            <li>GitHub — code repositories &amp; issues</li>
+            <li>CrossRef / DBLP / IEEE — bibliographic metadata</li>
+            <li>Web Discovery — scraping &amp; Unpaywall</li>
+          </ul>
+        </div>
+        <div class="info-box reveal">
+          <h4>⚡ Learning Mode</h4>
+          <ul>
+            <li>"Why?" buttons — rationale at every decision</li>
+            <li>Teach-back loops — confirms understanding</li>
+            <li>Stage gates — approve before proceeding</li>
+            <li>Persistent research memory (SQLite)</li>
+            <li>Brief-aware query expansion across sessions</li>
+            <li>2-pass token-optimised classification</li>
+          </ul>
+        </div>
+      </div>
+    </div>
+  </div>
+</section>
+
+<!-- ARCHITECTURE -->
+<section id="architecture">
+  <div class="container">
+    <div class="section-tag reveal">Architecture</div>
+    <h2 class="section-title reveal">Production-grade full-stack system</h2>
+    <p class="section-sub reveal">LLMs (Gemini 2.0 Flash → Groq → Ollama) handle planning, writing, analysis, and review. Local Python toolkit handles experiments, LaTeX compilation, and data collection.</p>
+    <div class="arch-diagram reveal">
+      <div class="arch-layer-label">Frontend Layer</div>
+      <div class="arch-row">
+        <div class="arch-node accent">React 18 + Vite</div>
+        <div class="arch-node accent">TypeScript</div>
+        <div class="arch-node accent">WebSocket (live stream)</div>
+        <div class="arch-node accent">D3.js (force graphs)</div>
+        <div class="arch-node accent">Recharts</div>
+        <div class="arch-node accent">15 GUI Pages</div>
+      </div>
+      <hr class="arch-divider" />
+      <div class="arch-layer-label">Backend Layer</div>
+      <div class="arch-row">
+        <div class="arch-node cyan">FastAPI + Uvicorn</div>
+        <div class="arch-node cyan">WebSocket router</div>
+        <div class="arch-node cyan">REST API (20+ routes)</div>
+        <div class="arch-node cyan">APScheduler</div>
+      </div>
+      <hr class="arch-divider" />
+      <div class="arch-layer-label">LLM Cascade</div>
+      <div class="arch-row">
+        <div class="arch-node green">Gemini 2.0 Flash (primary)</div>
+        <div class="arch-node green">Groq (fallback)</div>
+        <div class="arch-node green">Ollama local (fallback)</div>
+        <div class="arch-node green">Gemini Vision (figures)</div>
+        <div class="arch-node green">Rate limiter + key rotation</div>
+      </div>
+      <hr class="arch-divider" />
+      <div class="arch-layer-label">Storage &amp; Core Library</div>
+      <div class="arch-row">
+        <div class="arch-node">SQLite + FTS5 (papers DB)</div>
+        <div class="arch-node">ResearchMemory (SQLite)</div>
+        <div class="arch-node">research_pilot/ library</div>
+        <div class="arch-node">6 ingestion adapters</div>
+        <div class="arch-node">3-level fuzzy dedup</div>
+      </div>
+    </div>
+    <div class="tech-grid">
+      <div class="tech-card reveal"><div class="tech-card-icon">🐍</div><div class="tech-card-name">Python 3.11+</div><div class="tech-card-desc">Async/await, dataclasses, type hints throughout</div></div>
+      <div class="tech-card reveal"><div class="tech-card-icon">⚡</div><div class="tech-card-name">FastAPI</div><div class="tech-card-desc">REST + WebSocket, auto OpenAPI docs</div></div>
+      <div class="tech-card reveal"><div class="tech-card-icon">⚛️</div><div class="tech-card-name">React + Vite</div><div class="tech-card-desc">TypeScript SPA, Tailwind, hot reload</div></div>
+      <div class="tech-card reveal"><div class="tech-card-icon">🗄️</div><div class="tech-card-name">SQLite + FTS5</div><div class="tech-card-desc">Zero-server local DB with full-text search</div></div>
+      <div class="tech-card reveal"><div class="tech-card-icon">🤖</div><div class="tech-card-name">Gemini 2.0</div><div class="tech-card-desc">Primary LLM; Vision API for figure critique</div></div>
+      <div class="tech-card reveal"><div class="tech-card-icon">🌐</div><div class="tech-card-name">aiohttp</div><div class="tech-card-desc">Async HTTP for all API calls &amp; scraping</div></div>
+      <div class="tech-card reveal"><div class="tech-card-icon">📊</div><div class="tech-card-name">pandas / scipy</div><div class="tech-card-desc">Data analysis, stats, gap matrix ops</div></div>
+      <div class="tech-card reveal"><div class="tech-card-icon">🕸️</div><div class="tech-card-name">networkx / D3</div><div class="tech-card-desc">Citation graphs &amp; force-directed viz</div></div>
+    </div>
+  </div>
+</section>
+
+<!-- SCREENSHOTS -->
+<section id="screenshots">
+  <div class="container">
+    <div class="section-tag reveal">In Action</div>
+    <h2 class="section-title reveal">See it running</h2>
+    <p class="section-sub reveal">Real screenshots from the live alpha — no mockups.</p>
+    <div class="ss-grid">
+      <div class="ss-item reveal"><img src="screenshots/dashboard.png" alt="Dashboard" /><div class="ss-caption">Dashboard — workspace overview</div></div>
+      <div class="ss-item reveal"><img src="screenshots/discovery.png" alt="Discovery" /><div class="ss-caption">Discovery — gap matrix &amp; past scouts</div></div>
+      <div class="ss-item reveal"><img src="screenshots/reader.png" alt="Paper Reader" /><div class="ss-caption">Reader — PDF analysis with streaming cards</div></div>
+      <div class="ss-item reveal"><img src="screenshots/autorun.png" alt="AutoRun" /><div class="ss-caption">AutoRun — N-variant experiment spec runner</div></div>
+      <div class="ss-item reveal"><img src="screenshots/chat.png" alt="Co-pilot Chat" /><div class="ss-caption">Co-pilot — research chat with memory panel</div></div>
+      <div class="ss-item reveal"><img src="screenshots/monitor.png" alt="Scooping Monitor" /><div class="ss-caption">Monitor — weekly arXiv scoop detection</div></div>
+    </div>
+  </div>
+</section>
+
+<!-- PITCH -->
+<section id="pitch">
+  <div class="container">
+    <div class="section-tag reveal">Why ResearchPilot</div>
+    <div class="pitch-hero reveal">
+      <h2>Research takes too long.<br><span class="grad">We're fixing that.</span></h2>
+      <p>Existing tools like Zotero, Elicit, and Semantic Scholar address individual fragments of the research workflow. ResearchPilot is the first system to orchestrate the <em>entire</em> process — from blank-page idea to adversarially-reviewed draft — with AI agents that teach as they work, preserving researcher judgment at every decision point.</p>
+    </div>
+    <div class="audience-grid">
+      <div class="audience-card reveal"><div class="audience-card-icon">🎓</div><h4>PhD Students &amp; Early Researchers</h4><p>Navigate the research process with a mentor-like co-pilot that explains every decision and builds your understanding.</p></div>
+      <div class="audience-card reveal"><div class="audience-card-icon">🔬</div><h4>Academic Research Groups</h4><p>Accelerate lab output, standardise literature review methodology, and catch gaps before submission.</p></div>
+      <div class="audience-card reveal"><div class="audience-card-icon">🏢</div><h4>R&amp;D Teams &amp; Institutes</h4><p>Stay ahead of the field with weekly scooping monitors, automated gap analysis, and reproducible experiment pipelines.</p></div>
+    </div>
+    <div class="differentiators reveal">
+      <h4>Why ResearchPilot — not a chatbot, not a search engine</h4>
+      <div class="diff-grid">
+        <div class="diff-item"><div class="diff-check">✓</div><p><strong>End-to-end, not point solution.</strong> 8 agents cover the full lifecycle in one system, sharing context through a persistent knowledge base.</p></div>
+        <div class="diff-item"><div class="diff-check">✓</div><p><strong>Teaches, doesn't just execute.</strong> Every decision comes with a "Why?" explanation and teach-back loops that build researcher capability.</p></div>
+        <div class="diff-item"><div class="diff-check">✓</div><p><strong>100% free data sources.</strong> No paywalled APIs — arXiv, Semantic Scholar, CVE, GitHub, CrossRef, DBLP, Unpaywall.</p></div>
+        <div class="diff-item"><div class="diff-check">✓</div><p><strong>LLM-provider resilient.</strong> Gemini → Groq → Ollama cascade with per-key cooldown ensures uptime even on free-tier quotas.</p></div>
+      </div>
+    </div>
+  </div>
+</section>
+
+<!-- ROADMAP -->
+<section id="roadmap">
+  <div class="container">
+    <div class="section-tag reveal">Roadmap</div>
+    <h2 class="section-title reveal">Where we're going</h2>
+    <p class="section-sub reveal">Built in phases — core pipeline first, then hybrid automation, then collaboration and scale.</p>
+    <div class="roadmap-wrap">
+      <div class="roadmap-timeline">
+        <div class="roadmap-item reveal">
+          <div class="roadmap-dot done"></div>
+          <div class="roadmap-phase done">Phase 1 — Complete</div>
+          <div class="roadmap-title">Core Infrastructure</div>
+          <div class="roadmap-chips"><span class="roadmap-chip done">Paper models &amp; dedup</span><span class="roadmap-chip done">All 6 adapters</span><span class="roadmap-chip done">Gap matrix</span><span class="roadmap-chip done">SQLite + FTS5</span><span class="roadmap-chip done">CLI</span></div>
+        </div>
+        <div class="roadmap-item reveal">
+          <div class="roadmap-dot done"></div>
+          <div class="roadmap-phase done">Phase 2 — Complete</div>
+          <div class="roadmap-title">Full-Stack GUI Alpha</div>
+          <div class="roadmap-chips"><span class="roadmap-chip done">FastAPI (20+ routes)</span><span class="roadmap-chip done">React (15 pages)</span><span class="roadmap-chip done">WebSocket streaming</span><span class="roadmap-chip done">All 8 agent backends</span><span class="roadmap-chip done">20 test files</span></div>
+        </div>
+        <div class="roadmap-item reveal">
+          <div class="roadmap-dot now"></div>
+          <div class="roadmap-phase now">Phase 3 — In Progress</div>
+          <div class="roadmap-title">Pipeline Completeness</div>
+          <div class="roadmap-chips"><span class="roadmap-chip now">AutoRun endpoints</span><span class="roadmap-chip now">LaTeX compilation wiring</span><span class="roadmap-chip now">Integration tests</span><span class="roadmap-chip now">GUI polish</span></div>
+        </div>
+        <div class="roadmap-item reveal">
+          <div class="roadmap-dot next"></div>
+          <div class="roadmap-phase next">Phase 4 — Planned</div>
+          <div class="roadmap-title">Hybrid Automation</div>
+          <div class="roadmap-chips"><span class="roadmap-chip next">Local toolkit</span><span class="roadmap-chip next">LaTeX pipeline</span><span class="roadmap-chip next">Docker packaging</span><span class="roadmap-chip next">Multi-paper mgmt</span></div>
+        </div>
+        <div class="roadmap-item reveal">
+          <div class="roadmap-dot future"></div>
+          <div class="roadmap-phase future">Phase 5 — Future</div>
+          <div class="roadmap-title">Collaboration &amp; Scale</div>
+          <div class="roadmap-chips"><span class="roadmap-chip">Multi-user</span><span class="roadmap-chip">Submission assistant</span><span class="roadmap-chip">Conference tracker</span><span class="roadmap-chip">API ecosystem</span></div>
+        </div>
+      </div>
+      <div class="roadmap-side">
+        <div class="roadmap-ss reveal">
+          <img src="screenshots/review_loop.png" alt="Review Loop" />
+        </div>
+        <div class="principles-box reveal">
+          <div class="section-tag">Design Principles</div>
+          <ul style="list-style:none;display:flex;flex-direction:column;gap:8px;margin-top:12px">
+            <li style="display:flex;gap:8px;align-items:flex-start;font-size:12.5px;color:var(--slate-3)"><span style="color:var(--green);font-weight:700;flex-shrink:0">✓</span> Human oversight at every stage gate</li>
+            <li style="display:flex;gap:8px;align-items:flex-start;font-size:12.5px;color:var(--slate-3)"><span style="color:var(--green);font-weight:700;flex-shrink:0">✓</span> Full transparency — rationale for every AI decision</li>
+            <li style="display:flex;gap:8px;align-items:flex-start;font-size:12.5px;color:var(--slate-3)"><span style="color:var(--green);font-weight:700;flex-shrink:0">✓</span> 100% free data sources forever</li>
+            <li style="display:flex;gap:8px;align-items:flex-start;font-size:12.5px;color:var(--slate-3)"><span style="color:var(--green);font-weight:700;flex-shrink:0">✓</span> Works on free-tier LLM quotas</li>
+            <li style="display:flex;gap:8px;align-items:flex-start;font-size:12.5px;color:var(--slate-3)"><span style="color:var(--green);font-weight:700;flex-shrink:0">✓</span> No external DB servers — SQLite only</li>
+          </ul>
+        </div>
+      </div>
+    </div>
+  </div>
+</section>
+
+<!-- CTA -->
+<section id="cta">
+  <div class="container">
+    <div class="cta-logo reveal">🧠</div>
+    <h2 class="reveal">Research, <span class="grad">reimagined.</span></h2>
+    <p class="reveal">ResearchPilot turns months of fragmented, manual research work into a guided, transparent, AI-assisted pipeline — while keeping the researcher firmly in the driver's seat.</p>
+    <div class="cta-btns reveal">
+      <button class="btn-primary">🚀 Try the Alpha</button>
+      <button class="btn-secondary">📂 View on GitHub</button>
+      <button class="btn-secondary">📖 Read the Docs</button>
+    </div>
+    <div class="cta-ss reveal">
+      <img src="screenshots/papers.png" alt="Papers — literature database" />
+    </div>
+    <footer>
+      <div class="footer-item"><span>Stack</span><p>Python · FastAPI · React · SQLite</p></div>
+      <div class="footer-item"><span>Models</span><p>Gemini 2.0 · Groq · Ollama</p></div>
+      <div class="footer-item"><span>Status</span><p>Alpha — March 2026</p></div>
+      <div class="footer-item"><span>Tests</span><p>20 files · 0 TS errors</p></div>
+    </footer>
+  </div>
+</section>
+
+<!-- Lightbox overlay -->
+<div id="lightbox">
+  <button id="lightbox-close" aria-label="Close">&#x2715;</button>
+  <img id="lightbox-img" src="" alt="" />
+  <div id="lightbox-caption"></div>
+</div>
+
+<script>
+// Lightbox
+const lightbox = document.getElementById('lightbox');
+const lbImg = document.getElementById('lightbox-img');
+const lbCaption = document.getElementById('lightbox-caption');
+
+document.querySelectorAll('.ss-item').forEach(item => {
+  item.addEventListener('click', () => {
+    const img = item.querySelector('img');
+    const caption = item.querySelector('.ss-caption');
+    lbImg.src = img.src;
+    lbImg.alt = img.alt;
+    lbCaption.textContent = caption ? caption.textContent : '';
+    lightbox.classList.add('open');
+    document.body.style.overflow = 'hidden';
+  });
+});
+
+function closeLightbox() {
+  lightbox.classList.remove('open');
+  document.body.style.overflow = '';
+}
+
+lightbox.addEventListener('click', e => { if (e.target !== lbImg) closeLightbox(); });
+document.getElementById('lightbox-close').addEventListener('click', closeLightbox);
+document.addEventListener('keydown', e => { if (e.key === 'Escape') closeLightbox(); });
+
+// Intersection Observer for scroll animations
+const observer = new IntersectionObserver((entries) => {
+  entries.forEach(e => {
+    if (e.isIntersecting) {
+      e.target.classList.add('visible');
+      observer.unobserve(e.target);
+    }
+  });
+}, { threshold: 0.1, rootMargin: '0px 0px -40px 0px' });
+
+document.querySelectorAll('.reveal, .reveal-left, .reveal-right')
+  .forEach(el => observer.observe(el));
+
+// Stagger children inside grids
+document.querySelectorAll('.pain-grid, .value-grid, .agents-grid, .ss-grid, .tech-grid, .audience-grid, .diff-grid').forEach(grid => {
+  grid.querySelectorAll(':scope > *').forEach((child, i) => {
+    child.style.transitionDelay = `${i * 0.07}s`;
+  });
+});
+</script>
+</body>
+</html>

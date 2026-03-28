@@ -1,0 +1,1855 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1.0" />
+<title>ResearchPilot — AI Research Co-Pilot</title>
+<style>
+  /* ── Fonts ── */
+  @import url('https://fonts.googleapis.com/css2?family=Inter:wght@300;400;500;600;700;800;900&family=JetBrains+Mono:wght@400;500&display=swap');
+
+  /* ── Reset & Base ── */
+  *, *::before, *::after { box-sizing: border-box; margin: 0; padding: 0; }
+
+  :root {
+    --indigo:   #4F46E5;
+    --indigo-d: #3730A3;
+    --cyan:     #06B6D4;
+    --cyan-l:   #CFFAFE;
+    --slate:    #0F172A;
+    --slate-7:  #334155;
+    --slate-5:  #64748B;
+    --slate-2:  #E2E8F0;
+    --slate-1:  #F8FAFC;
+    --white:    #FFFFFF;
+    --green:    #10B981;
+    --amber:    #F59E0B;
+    --rose:     #F43F5E;
+    --page-w:   210mm;
+    --page-h:   297mm;
+  }
+
+  html { font-size: 16px; }
+
+  body {
+    font-family: 'Inter', system-ui, -apple-system, sans-serif;
+    background: #CBD5E1;
+    color: var(--slate);
+    line-height: 1.6;
+    -webkit-font-smoothing: antialiased;
+  }
+
+  /* ── Page Wrapper ── */
+  .page {
+    width: var(--page-w);
+    min-height: var(--page-h);
+    background: var(--white);
+    margin: 20px auto;
+    padding: 0;
+    overflow: hidden;
+    box-shadow: 0 8px 40px rgba(0,0,0,0.18);
+    page-break-after: always;
+    position: relative;
+  }
+
+  /* ── Print ── */
+  @media print {
+    body { background: white; margin: 0; }
+    .page {
+      width: 100%;
+      min-height: 100vh;
+      margin: 0;
+      box-shadow: none;
+      page-break-after: always;
+    }
+    .no-print { display: none !important; }
+    * { -webkit-print-color-adjust: exact; print-color-adjust: exact; }
+  }
+
+  /* ── Utility ── */
+  .flex { display: flex; }
+  .col  { flex-direction: column; }
+  .gap-sm { gap: 8px; }
+  .gap-md { gap: 16px; }
+  .gap-lg { gap: 24px; }
+  .align-center { align-items: center; }
+  .justify-between { justify-content: space-between; }
+  .text-center { text-align: center; }
+  .text-right  { text-align: right; }
+
+  /* ── Screenshot Placeholder ── */
+  .screenshot {
+    background: linear-gradient(135deg, #1E293B 0%, #0F172A 100%);
+    border: 2px dashed #475569;
+    border-radius: 10px;
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    justify-content: center;
+    color: #94A3B8;
+    font-size: 13px;
+    font-weight: 500;
+    gap: 8px;
+    position: relative;
+    overflow: hidden;
+  }
+  .screenshot::before {
+    content: '';
+    position: absolute;
+    top: 0; left: 0; right: 0;
+    height: 28px;
+    background: #1E293B;
+    border-bottom: 1px solid #334155;
+    border-radius: 10px 10px 0 0;
+  }
+  .screenshot::after {
+    content: '● ● ●';
+    position: absolute;
+    top: 6px; left: 12px;
+    font-size: 10px;
+    color: #475569;
+    letter-spacing: 3px;
+  }
+  .screenshot .ss-icon {
+    font-size: 32px;
+    opacity: 0.5;
+    margin-top: 16px;
+  }
+  .screenshot .ss-label {
+    font-size: 12px;
+    color: #64748B;
+    font-style: italic;
+  }
+
+  /* ─────────────────────────────────────────
+     PAGE 1 — COVER
+  ───────────────────────────────────────── */
+  .cover {
+    background: linear-gradient(160deg, #0F172A 0%, #1E1B4B 50%, #0F172A 100%);
+    min-height: var(--page-h);
+    padding: 52px 52px 40px;
+    display: flex;
+    flex-direction: column;
+    justify-content: space-between;
+    position: relative;
+    overflow: hidden;
+  }
+  .cover::before {
+    content: '';
+    position: absolute;
+    top: -200px; right: -200px;
+    width: 600px; height: 600px;
+    background: radial-gradient(circle, rgba(79,70,229,0.25) 0%, transparent 70%);
+    pointer-events: none;
+  }
+  .cover::after {
+    content: '';
+    position: absolute;
+    bottom: -150px; left: -150px;
+    width: 500px; height: 500px;
+    background: radial-gradient(circle, rgba(6,182,212,0.15) 0%, transparent 70%);
+    pointer-events: none;
+  }
+
+  .cover-badge {
+    display: inline-flex;
+    align-items: center;
+    gap: 6px;
+    background: rgba(79,70,229,0.2);
+    border: 1px solid rgba(79,70,229,0.4);
+    border-radius: 20px;
+    padding: 5px 14px;
+    font-size: 11px;
+    font-weight: 600;
+    color: #A5B4FC;
+    letter-spacing: 0.08em;
+    text-transform: uppercase;
+    width: fit-content;
+  }
+
+  .cover-logo {
+    display: flex;
+    align-items: center;
+    gap: 14px;
+    margin: 32px 0 20px;
+  }
+  .logo-icon {
+    width: 60px; height: 60px;
+    background: linear-gradient(135deg, var(--indigo), var(--cyan));
+    border-radius: 16px;
+    display: flex; align-items: center; justify-content: center;
+    font-size: 28px;
+    flex-shrink: 0;
+  }
+  .cover-title {
+    font-size: 52px;
+    font-weight: 900;
+    color: var(--white);
+    letter-spacing: -1.5px;
+    line-height: 1;
+  }
+  .cover-title span {
+    background: linear-gradient(90deg, #818CF8, #06B6D4);
+    -webkit-background-clip: text;
+    -webkit-text-fill-color: transparent;
+    background-clip: text;
+  }
+
+  .cover-tagline {
+    font-size: 20px;
+    font-weight: 400;
+    color: #94A3B8;
+    margin: 12px 0 32px;
+    max-width: 480px;
+    line-height: 1.5;
+  }
+
+  .cover-hero-screenshot {
+    height: 280px;
+    border-radius: 12px;
+    margin: 8px 0 32px;
+    position: relative;
+    z-index: 1;
+  }
+
+  .cover-stats {
+    display: grid;
+    grid-template-columns: repeat(4, 1fr);
+    gap: 16px;
+    margin-bottom: 32px;
+    position: relative;
+    z-index: 1;
+  }
+  .cover-stat {
+    background: rgba(255,255,255,0.04);
+    border: 1px solid rgba(255,255,255,0.08);
+    border-radius: 12px;
+    padding: 16px;
+    text-align: center;
+  }
+  .cover-stat-num {
+    font-size: 28px;
+    font-weight: 800;
+    background: linear-gradient(90deg, #818CF8, #06B6D4);
+    -webkit-background-clip: text;
+    -webkit-text-fill-color: transparent;
+    background-clip: text;
+    line-height: 1.1;
+  }
+  .cover-stat-label {
+    font-size: 10px;
+    font-weight: 600;
+    color: #64748B;
+    text-transform: uppercase;
+    letter-spacing: 0.06em;
+    margin-top: 4px;
+  }
+
+  .cover-footer {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    padding-top: 20px;
+    border-top: 1px solid rgba(255,255,255,0.08);
+    position: relative;
+    z-index: 1;
+  }
+  .cover-footer-left {
+    font-size: 12px;
+    color: #475569;
+  }
+  .cover-footer-right {
+    font-size: 12px;
+    color: #475569;
+    text-align: right;
+  }
+
+  /* ─────────────────────────────────────────
+     PAGE 2 — THE PROBLEM
+  ───────────────────────────────────────── */
+  .section-header {
+    padding: 44px 52px 0;
+  }
+  .section-tag {
+    display: inline-flex;
+    align-items: center;
+    gap: 6px;
+    font-size: 10px;
+    font-weight: 700;
+    text-transform: uppercase;
+    letter-spacing: 0.12em;
+    color: var(--indigo);
+    margin-bottom: 10px;
+  }
+  .section-tag::before {
+    content: '';
+    width: 20px; height: 2px;
+    background: var(--indigo);
+    border-radius: 1px;
+  }
+  .section-title {
+    font-size: 34px;
+    font-weight: 800;
+    color: var(--slate);
+    letter-spacing: -0.8px;
+    line-height: 1.15;
+  }
+  .section-subtitle {
+    font-size: 15px;
+    color: var(--slate-5);
+    margin-top: 8px;
+    max-width: 520px;
+    line-height: 1.65;
+  }
+
+  .section-body {
+    padding: 28px 52px 40px;
+  }
+
+  .pain-grid {
+    display: grid;
+    grid-template-columns: 1fr 1fr;
+    gap: 16px;
+    margin-bottom: 28px;
+  }
+  .pain-card {
+    background: #FFF1F2;
+    border: 1px solid #FECDD3;
+    border-left: 4px solid var(--rose);
+    border-radius: 10px;
+    padding: 18px 20px;
+  }
+  .pain-card h4 {
+    font-size: 13px;
+    font-weight: 700;
+    color: #9F1239;
+    margin-bottom: 6px;
+    display: flex;
+    align-items: center;
+    gap: 7px;
+  }
+  .pain-card p {
+    font-size: 12.5px;
+    color: #64748B;
+    line-height: 1.6;
+  }
+
+  .stat-banner {
+    background: linear-gradient(135deg, #0F172A, #1E1B4B);
+    border-radius: 12px;
+    padding: 24px 32px;
+    display: grid;
+    grid-template-columns: repeat(3, 1fr);
+    gap: 0;
+    margin-top: 4px;
+  }
+  .stat-banner-item {
+    text-align: center;
+    padding: 0 16px;
+    border-right: 1px solid rgba(255,255,255,0.08);
+  }
+  .stat-banner-item:last-child { border-right: none; }
+  .stat-banner-num {
+    font-size: 36px;
+    font-weight: 900;
+    background: linear-gradient(90deg, #818CF8, #06B6D4);
+    -webkit-background-clip: text;
+    -webkit-text-fill-color: transparent;
+    background-clip: text;
+    line-height: 1.1;
+  }
+  .stat-banner-label {
+    font-size: 11px;
+    color: #64748B;
+    margin-top: 6px;
+    line-height: 1.4;
+  }
+
+  /* ─────────────────────────────────────────
+     PAGE 3 — THE SOLUTION
+  ───────────────────────────────────────── */
+  .solution-hero {
+    background: linear-gradient(135deg, #EEF2FF 0%, #ECFEFF 100%);
+    border-radius: 14px;
+    padding: 28px 32px;
+    border: 1px solid #C7D2FE;
+    margin-bottom: 24px;
+    display: flex;
+    gap: 28px;
+    align-items: flex-start;
+  }
+  .solution-hero-text h3 {
+    font-size: 20px;
+    font-weight: 800;
+    color: var(--indigo-d);
+    margin-bottom: 10px;
+    letter-spacing: -0.3px;
+  }
+  .solution-hero-text p {
+    font-size: 13px;
+    color: var(--slate-7);
+    line-height: 1.7;
+  }
+  .solution-icon-big {
+    width: 56px; height: 56px;
+    background: linear-gradient(135deg, var(--indigo), var(--cyan));
+    border-radius: 14px;
+    display: flex; align-items: center; justify-content: center;
+    font-size: 26px;
+    flex-shrink: 0;
+  }
+
+  .value-props {
+    display: grid;
+    grid-template-columns: repeat(3, 1fr);
+    gap: 14px;
+    margin-bottom: 24px;
+  }
+  .value-prop {
+    background: var(--white);
+    border: 1px solid var(--slate-2);
+    border-radius: 10px;
+    padding: 16px 18px;
+    transition: box-shadow 0.2s;
+  }
+  .value-prop-icon {
+    font-size: 22px;
+    margin-bottom: 8px;
+  }
+  .value-prop h4 {
+    font-size: 12.5px;
+    font-weight: 700;
+    color: var(--slate);
+    margin-bottom: 5px;
+  }
+  .value-prop p {
+    font-size: 11.5px;
+    color: var(--slate-5);
+    line-height: 1.55;
+  }
+
+  .solution-screenshot {
+    height: 200px;
+  }
+
+  /* ─────────────────────────────────────────
+     PAGE 4 — THE 8 AGENTS
+  ───────────────────────────────────────── */
+  .agents-page { min-height: var(--page-h); }
+
+  .agents-grid {
+    display: grid;
+    grid-template-columns: repeat(2, 1fr);
+    gap: 14px;
+  }
+  .agent-card {
+    background: var(--white);
+    border: 1px solid var(--slate-2);
+    border-radius: 12px;
+    padding: 18px 20px;
+    display: flex;
+    gap: 14px;
+    align-items: flex-start;
+    position: relative;
+    overflow: hidden;
+  }
+  .agent-card::before {
+    content: '';
+    position: absolute;
+    top: 0; left: 0;
+    width: 3px; height: 100%;
+    border-radius: 12px 0 0 12px;
+  }
+  .agent-card:nth-child(1)::before { background: #6366F1; }
+  .agent-card:nth-child(2)::before { background: #06B6D4; }
+  .agent-card:nth-child(3)::before { background: #10B981; }
+  .agent-card:nth-child(4)::before { background: #F59E0B; }
+  .agent-card:nth-child(5)::before { background: #8B5CF6; }
+  .agent-card:nth-child(6)::before { background: #EC4899; }
+  .agent-card:nth-child(7)::before { background: #14B8A6; }
+  .agent-card:nth-child(8)::before { background: #F97316; }
+
+  .agent-num {
+    font-size: 11px;
+    font-weight: 800;
+    color: #94A3B8;
+    background: var(--slate-1);
+    border-radius: 6px;
+    width: 26px; height: 26px;
+    display: flex; align-items: center; justify-content: center;
+    flex-shrink: 0;
+  }
+  .agent-icon {
+    font-size: 22px;
+    flex-shrink: 0;
+  }
+  .agent-body h4 {
+    font-size: 13px;
+    font-weight: 700;
+    color: var(--slate);
+    margin-bottom: 4px;
+  }
+  .agent-body p {
+    font-size: 11.5px;
+    color: var(--slate-5);
+    line-height: 1.55;
+  }
+  .agent-tags {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 5px;
+    margin-top: 8px;
+  }
+  .agent-tag {
+    font-size: 10px;
+    font-weight: 600;
+    padding: 2px 8px;
+    border-radius: 20px;
+    background: var(--slate-1);
+    color: var(--slate-7);
+    border: 1px solid var(--slate-2);
+  }
+
+  /* ─────────────────────────────────────────
+     PAGE 5 — PIPELINE FLOW
+  ───────────────────────────────────────── */
+  .pipeline-wrap {
+    padding: 0 52px;
+    margin-top: 28px;
+  }
+  .pipeline {
+    display: flex;
+    align-items: stretch;
+    gap: 0;
+    position: relative;
+    margin-bottom: 28px;
+  }
+  .pipeline-step {
+    flex: 1;
+    background: var(--white);
+    border: 1px solid var(--slate-2);
+    border-radius: 10px;
+    padding: 14px 12px;
+    text-align: center;
+    position: relative;
+    margin-right: 28px;
+  }
+  .pipeline-step:last-child { margin-right: 0; }
+  .pipeline-step::after {
+    content: '→';
+    position: absolute;
+    right: -22px;
+    top: 50%;
+    transform: translateY(-50%);
+    color: var(--indigo);
+    font-size: 18px;
+    font-weight: 700;
+  }
+  .pipeline-step:last-child::after { display: none; }
+  .pipeline-step-icon { font-size: 22px; margin-bottom: 5px; }
+  .pipeline-step-name {
+    font-size: 10.5px;
+    font-weight: 700;
+    color: var(--slate);
+    text-transform: uppercase;
+    letter-spacing: 0.05em;
+  }
+  .pipeline-step-desc {
+    font-size: 10px;
+    color: var(--slate-5);
+    margin-top: 3px;
+    line-height: 1.4;
+  }
+
+  .two-col {
+    display: grid;
+    grid-template-columns: 1fr 1fr;
+    gap: 16px;
+  }
+  .info-box {
+    background: var(--slate-1);
+    border: 1px solid var(--slate-2);
+    border-radius: 10px;
+    padding: 18px 20px;
+  }
+  .info-box h4 {
+    font-size: 12.5px;
+    font-weight: 700;
+    color: var(--slate);
+    margin-bottom: 10px;
+    display: flex;
+    align-items: center;
+    gap: 7px;
+  }
+  .info-box ul {
+    list-style: none;
+    display: flex;
+    flex-direction: column;
+    gap: 7px;
+  }
+  .info-box ul li {
+    font-size: 11.5px;
+    color: var(--slate-7);
+    display: flex;
+    align-items: flex-start;
+    gap: 6px;
+    line-height: 1.4;
+  }
+  .info-box ul li::before {
+    content: '✓';
+    color: var(--green);
+    font-weight: 700;
+    flex-shrink: 0;
+    margin-top: 1px;
+  }
+
+  /* ─────────────────────────────────────────
+     PAGE 6 — ARCHITECTURE & TECH STACK
+  ───────────────────────────────────────── */
+  .arch-diagram {
+    background: #0F172A;
+    border-radius: 14px;
+    padding: 28px 32px;
+    margin-bottom: 20px;
+    position: relative;
+    overflow: hidden;
+  }
+  .arch-diagram::before {
+    content: '';
+    position: absolute;
+    top: -100px; right: -100px;
+    width: 300px; height: 300px;
+    background: radial-gradient(circle, rgba(79,70,229,0.15) 0%, transparent 70%);
+  }
+  .arch-layer-label {
+    font-size: 9px;
+    font-weight: 700;
+    text-transform: uppercase;
+    letter-spacing: 0.12em;
+    color: #475569;
+    margin-bottom: 10px;
+  }
+  .arch-row {
+    display: flex;
+    gap: 10px;
+    margin-bottom: 14px;
+  }
+  .arch-row:last-child { margin-bottom: 0; }
+  .arch-node {
+    background: rgba(255,255,255,0.05);
+    border: 1px solid rgba(255,255,255,0.1);
+    border-radius: 8px;
+    padding: 9px 14px;
+    font-size: 11px;
+    font-weight: 600;
+    color: #CBD5E1;
+    white-space: nowrap;
+  }
+  .arch-node.accent {
+    background: rgba(79,70,229,0.2);
+    border-color: rgba(79,70,229,0.4);
+    color: #A5B4FC;
+  }
+  .arch-node.cyan {
+    background: rgba(6,182,212,0.15);
+    border-color: rgba(6,182,212,0.35);
+    color: #67E8F9;
+  }
+  .arch-node.green {
+    background: rgba(16,185,129,0.15);
+    border-color: rgba(16,185,129,0.35);
+    color: #6EE7B7;
+  }
+  .arch-divider {
+    border: none;
+    border-top: 1px dashed rgba(255,255,255,0.08);
+    margin: 14px 0;
+  }
+
+  .tech-grid {
+    display: grid;
+    grid-template-columns: repeat(4, 1fr);
+    gap: 12px;
+  }
+  .tech-card {
+    background: var(--white);
+    border: 1px solid var(--slate-2);
+    border-radius: 10px;
+    padding: 14px 16px;
+    text-align: center;
+  }
+  .tech-card-icon { font-size: 20px; margin-bottom: 5px; }
+  .tech-card-name {
+    font-size: 11px;
+    font-weight: 700;
+    color: var(--slate);
+    margin-bottom: 3px;
+  }
+  .tech-card-desc {
+    font-size: 10px;
+    color: var(--slate-5);
+    line-height: 1.4;
+  }
+
+  /* ─────────────────────────────────────────
+     PAGE 7 — WHAT'S BUILT TODAY (GUI)
+  ───────────────────────────────────────── */
+  .built-grid {
+    display: grid;
+    grid-template-columns: 1fr 1fr;
+    gap: 16px;
+    margin-bottom: 20px;
+  }
+  .feature-list {
+    background: var(--white);
+    border: 1px solid var(--slate-2);
+    border-radius: 12px;
+    padding: 18px 20px;
+  }
+  .feature-list h4 {
+    font-size: 12.5px;
+    font-weight: 700;
+    color: var(--slate);
+    margin-bottom: 12px;
+    padding-bottom: 8px;
+    border-bottom: 1px solid var(--slate-2);
+    display: flex;
+    align-items: center;
+    gap: 7px;
+  }
+  .feature-list ul { list-style: none; }
+  .feature-list ul li {
+    font-size: 11.5px;
+    color: var(--slate-7);
+    padding: 4px 0;
+    border-bottom: 1px solid #F1F5F9;
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    line-height: 1.4;
+  }
+  .feature-list ul li:last-child { border-bottom: none; }
+  .badge-done {
+    width: 8px; height: 8px;
+    background: var(--green);
+    border-radius: 50%;
+    flex-shrink: 0;
+  }
+  .badge-wip {
+    width: 8px; height: 8px;
+    background: var(--amber);
+    border-radius: 50%;
+    flex-shrink: 0;
+  }
+
+  .screenshots-row {
+    display: grid;
+    grid-template-columns: 1fr 1fr 1fr;
+    gap: 12px;
+  }
+  .screenshot-sm { height: 130px; }
+
+  /* ─────────────────────────────────────────
+     PAGE 8 — THE PITCH
+  ───────────────────────────────────────── */
+  .pitch-hero {
+    background: linear-gradient(160deg, #0F172A 0%, #1E1B4B 100%);
+    border-radius: 14px;
+    padding: 36px 40px;
+    margin-bottom: 20px;
+    position: relative;
+    overflow: hidden;
+  }
+  .pitch-hero::before {
+    content: '';
+    position: absolute;
+    top: -80px; right: -80px;
+    width: 320px; height: 320px;
+    background: radial-gradient(circle, rgba(6,182,212,0.15) 0%, transparent 70%);
+  }
+  .pitch-hero h2 {
+    font-size: 28px;
+    font-weight: 800;
+    color: var(--white);
+    letter-spacing: -0.5px;
+    line-height: 1.2;
+    margin-bottom: 14px;
+    position: relative;
+    z-index: 1;
+    max-width: 460px;
+  }
+  .pitch-hero h2 span {
+    background: linear-gradient(90deg, #818CF8, #06B6D4);
+    -webkit-background-clip: text;
+    -webkit-text-fill-color: transparent;
+    background-clip: text;
+  }
+  .pitch-hero p {
+    font-size: 13.5px;
+    color: #94A3B8;
+    max-width: 500px;
+    line-height: 1.7;
+    position: relative;
+    z-index: 1;
+  }
+
+  .audience-grid {
+    display: grid;
+    grid-template-columns: repeat(3, 1fr);
+    gap: 14px;
+    margin-bottom: 20px;
+  }
+  .audience-card {
+    background: var(--white);
+    border: 1px solid var(--slate-2);
+    border-radius: 12px;
+    padding: 18px;
+    text-align: center;
+  }
+  .audience-card-icon { font-size: 28px; margin-bottom: 8px; }
+  .audience-card h4 {
+    font-size: 12.5px;
+    font-weight: 700;
+    color: var(--slate);
+    margin-bottom: 6px;
+  }
+  .audience-card p {
+    font-size: 11px;
+    color: var(--slate-5);
+    line-height: 1.55;
+  }
+
+  .differentiators {
+    background: linear-gradient(135deg, #F0FDF4, #ECFEFF);
+    border: 1px solid #BBF7D0;
+    border-radius: 12px;
+    padding: 20px 24px;
+  }
+  .differentiators h4 {
+    font-size: 13px;
+    font-weight: 700;
+    color: #065F46;
+    margin-bottom: 14px;
+  }
+  .diff-grid {
+    display: grid;
+    grid-template-columns: repeat(2, 1fr);
+    gap: 10px;
+  }
+  .diff-item {
+    display: flex;
+    gap: 10px;
+    align-items: flex-start;
+  }
+  .diff-check {
+    width: 20px; height: 20px;
+    background: var(--green);
+    border-radius: 50%;
+    display: flex; align-items: center; justify-content: center;
+    font-size: 10px;
+    color: white;
+    font-weight: 700;
+    flex-shrink: 0;
+    margin-top: 1px;
+  }
+  .diff-item p {
+    font-size: 11.5px;
+    color: var(--slate-7);
+    line-height: 1.55;
+  }
+  .diff-item strong {
+    color: var(--slate);
+    font-weight: 700;
+  }
+
+  /* ─────────────────────────────────────────
+     PAGE 9 — ROADMAP
+  ───────────────────────────────────────── */
+  .roadmap-timeline {
+    position: relative;
+    padding-left: 32px;
+  }
+  .roadmap-timeline::before {
+    content: '';
+    position: absolute;
+    left: 10px; top: 0; bottom: 0;
+    width: 2px;
+    background: linear-gradient(180deg, var(--indigo), var(--cyan));
+    border-radius: 1px;
+  }
+  .roadmap-item {
+    position: relative;
+    margin-bottom: 24px;
+    padding-left: 20px;
+  }
+  .roadmap-item:last-child { margin-bottom: 0; }
+  .roadmap-dot {
+    position: absolute;
+    left: -26px; top: 4px;
+    width: 14px; height: 14px;
+    border-radius: 50%;
+    border: 2px solid var(--white);
+    background: var(--indigo);
+    box-shadow: 0 0 0 3px rgba(79,70,229,0.25);
+  }
+  .roadmap-dot.done { background: var(--green); box-shadow: 0 0 0 3px rgba(16,185,129,0.25); }
+  .roadmap-dot.now  { background: var(--amber); box-shadow: 0 0 0 3px rgba(245,158,11,0.35); }
+  .roadmap-dot.next { background: var(--indigo); }
+  .roadmap-dot.future { background: #CBD5E1; }
+
+  .roadmap-phase {
+    font-size: 10px;
+    font-weight: 700;
+    text-transform: uppercase;
+    letter-spacing: 0.1em;
+    margin-bottom: 4px;
+  }
+  .roadmap-phase.done   { color: var(--green); }
+  .roadmap-phase.now    { color: var(--amber); }
+  .roadmap-phase.next   { color: var(--indigo); }
+  .roadmap-phase.future { color: var(--slate-5); }
+
+  .roadmap-title {
+    font-size: 15px;
+    font-weight: 700;
+    color: var(--slate);
+    margin-bottom: 5px;
+  }
+  .roadmap-items-list {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 6px;
+  }
+  .roadmap-chip {
+    font-size: 10.5px;
+    font-weight: 500;
+    padding: 3px 10px;
+    border-radius: 20px;
+    background: var(--slate-1);
+    color: var(--slate-7);
+    border: 1px solid var(--slate-2);
+  }
+  .roadmap-chip.done   { background: #ECFDF5; color: #065F46; border-color: #A7F3D0; }
+  .roadmap-chip.now    { background: #FFFBEB; color: #92400E; border-color: #FDE68A; }
+  .roadmap-chip.next   { background: #EEF2FF; color: #3730A3; border-color: #C7D2FE; }
+
+  /* ─────────────────────────────────────────
+     PAGE 10 — CLOSING / CTA
+  ───────────────────────────────────────── */
+  .closing-page {
+    background: linear-gradient(160deg, #0F172A 0%, #1E1B4B 50%, #0F172A 100%);
+    min-height: var(--page-h);
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    justify-content: center;
+    padding: 52px;
+    position: relative;
+    overflow: hidden;
+    text-align: center;
+  }
+  .closing-page::before {
+    content: '';
+    position: absolute;
+    top: 50%; left: 50%;
+    transform: translate(-50%, -50%);
+    width: 600px; height: 600px;
+    background: radial-gradient(circle, rgba(79,70,229,0.2) 0%, transparent 65%);
+  }
+  .closing-logo {
+    width: 72px; height: 72px;
+    background: linear-gradient(135deg, var(--indigo), var(--cyan));
+    border-radius: 20px;
+    display: flex; align-items: center; justify-content: center;
+    font-size: 34px;
+    margin: 0 auto 28px;
+    position: relative; z-index: 1;
+  }
+  .closing-title {
+    font-size: 42px;
+    font-weight: 900;
+    color: var(--white);
+    letter-spacing: -1px;
+    line-height: 1.1;
+    margin-bottom: 16px;
+    position: relative; z-index: 1;
+  }
+  .closing-title span {
+    background: linear-gradient(90deg, #818CF8, #06B6D4);
+    -webkit-background-clip: text;
+    -webkit-text-fill-color: transparent;
+    background-clip: text;
+  }
+  .closing-sub {
+    font-size: 16px;
+    color: #94A3B8;
+    max-width: 400px;
+    line-height: 1.7;
+    margin: 0 auto 40px;
+    position: relative; z-index: 1;
+  }
+  .cta-pills {
+    display: flex;
+    gap: 14px;
+    justify-content: center;
+    flex-wrap: wrap;
+    margin-bottom: 48px;
+    position: relative; z-index: 1;
+  }
+  .cta-pill {
+    padding: 11px 24px;
+    border-radius: 8px;
+    font-size: 13px;
+    font-weight: 700;
+    letter-spacing: 0.02em;
+  }
+  .cta-pill.primary {
+    background: linear-gradient(135deg, var(--indigo), var(--indigo-d));
+    color: white;
+  }
+  .cta-pill.secondary {
+    background: rgba(255,255,255,0.06);
+    border: 1px solid rgba(255,255,255,0.12);
+    color: #CBD5E1;
+  }
+  .closing-footer {
+    position: absolute;
+    bottom: 36px; left: 0; right: 0;
+    display: flex;
+    justify-content: center;
+    gap: 40px;
+    z-index: 1;
+  }
+  .closing-footer-item {
+    text-align: center;
+  }
+  .closing-footer-item span {
+    display: block;
+    font-size: 10px;
+    font-weight: 700;
+    text-transform: uppercase;
+    letter-spacing: 0.1em;
+    color: #475569;
+    margin-bottom: 3px;
+  }
+  .closing-footer-item p {
+    font-size: 13px;
+    font-weight: 600;
+    color: #94A3B8;
+  }
+
+  /* ─────────────────────────────────────────
+     PAGE NUMBERS
+  ───────────────────────────────────────── */
+  .page-num {
+    position: absolute;
+    bottom: 18px;
+    right: 28px;
+    font-size: 10px;
+    font-weight: 600;
+    color: #CBD5E1;
+    letter-spacing: 0.05em;
+  }
+  .page-num.dark { color: #475569; }
+
+  /* ─────────────────────────────────────────
+     PRINT BUTTON (no-print)
+  ───────────────────────────────────────── */
+  .print-btn {
+    position: fixed;
+    top: 24px; right: 24px;
+    background: var(--indigo);
+    color: white;
+    border: none;
+    border-radius: 8px;
+    padding: 10px 20px;
+    font-size: 13px;
+    font-weight: 700;
+    cursor: pointer;
+    z-index: 9999;
+    box-shadow: 0 4px 20px rgba(79,70,229,0.4);
+    font-family: inherit;
+    letter-spacing: 0.02em;
+  }
+  .print-btn:hover { background: var(--indigo-d); }
+</style>
+</head>
+<body>
+
+<button class="print-btn no-print" onclick="window.print()">Print / Save as PDF</button>
+
+<!-- ══════════════════════════════════════
+     PAGE 1 — COVER
+══════════════════════════════════════ -->
+<div class="page">
+  <div class="cover">
+
+    <div>
+      <div class="cover-badge">🔬 AI Research Tool &nbsp;·&nbsp; 2025–2026</div>
+
+      <div class="cover-logo">
+        <div class="logo-icon">🧠</div>
+        <div>
+          <div class="cover-title">Research<span>Pilot</span></div>
+        </div>
+      </div>
+
+      <div class="cover-tagline">
+        Your end-to-end AI co-pilot for academic research — from idea discovery to published paper.
+      </div>
+    </div>
+
+    <!-- Hero screenshot -->
+    <img src="screenshots/dashboard.png" class="cover-hero-screenshot" style="object-fit:cover; border-radius:12px; border:1px solid rgba(255,255,255,0.08);" alt="Dashboard" />
+
+    <div class="cover-stats">
+      <div class="cover-stat">
+        <div class="cover-stat-num">8</div>
+        <div class="cover-stat-label">Specialised AI Agents</div>
+      </div>
+      <div class="cover-stat">
+        <div class="cover-stat-num">15</div>
+        <div class="cover-stat-label">GUI Pages Built</div>
+      </div>
+      <div class="cover-stat">
+        <div class="cover-stat-num">20</div>
+        <div class="cover-stat-label">Test Files</div>
+      </div>
+      <div class="cover-stat">
+        <div class="cover-stat-num">100%</div>
+        <div class="cover-stat-label">Free Data Sources</div>
+      </div>
+    </div>
+
+    <div class="cover-footer">
+      <div class="cover-footer-left">
+        <strong style="color:#64748B">Built with</strong><br>
+        Python 3.11 · FastAPI · React · Gemini · Groq · arXiv · Semantic Scholar
+      </div>
+      <div class="cover-footer-right">
+        <strong style="color:#64748B">Version</strong><br>
+        Alpha — March 2026
+      </div>
+    </div>
+
+  </div>
+  <div class="page-num">1 / 10</div>
+</div>
+
+<!-- ══════════════════════════════════════
+     PAGE 2 — THE PROBLEM
+══════════════════════════════════════ -->
+<div class="page">
+  <div class="section-header">
+    <div class="section-tag">The Problem</div>
+    <div class="section-title">Academic research is<br>painfully slow & fragmented</div>
+    <div class="section-subtitle">
+      Researchers spend months just getting started — navigating disconnected tools, drowning in papers,
+      and manually hunting for gaps that may not even exist.
+    </div>
+  </div>
+
+  <div class="section-body">
+    <div class="pain-grid">
+      <div class="pain-card">
+        <h4>📚 Literature Overload</h4>
+        <p>Thousands of papers across arXiv, Semantic Scholar, IEEE, and conference sites. No single tool aggregates, deduplicates, and classifies them for a specific research question.</p>
+      </div>
+      <div class="pain-card">
+        <h4>🔍 Gap Discovery is Manual</h4>
+        <p>Identifying genuine research gaps requires reading dozens of papers and mentally constructing a method×problem matrix. This takes weeks and is highly error-prone.</p>
+      </div>
+      <div class="pain-card">
+        <h4>⚙️ Experiment Reproducibility Crisis</h4>
+        <p>Even when gaps are found, designing reproducible experiments, writing statistical plans, and generating executable code are separate, disconnected tasks.</p>
+      </div>
+      <div class="pain-card">
+        <h4>✍️ Writing & Review are Bottlenecks</h4>
+        <p>Paper writing, BibTeX management, IEEE formatting, and adversarial self-review are done ad hoc — with no systematic assist or automated quality gate.</p>
+      </div>
+    </div>
+
+    <div class="stat-banner">
+      <div class="stat-banner-item">
+        <div class="stat-banner-num">80%</div>
+        <div class="stat-banner-label">of research time is spent on<br>literature review & discovery</div>
+      </div>
+      <div class="stat-banner-item">
+        <div class="stat-banner-num">6–18mo</div>
+        <div class="stat-banner-label">average time from idea<br>to submitted paper</div>
+      </div>
+      <div class="stat-banner-item">
+        <div class="stat-banner-num">70%</div>
+        <div class="stat-banner-label">of papers cannot be<br>independently reproduced</div>
+      </div>
+    </div>
+  </div>
+
+  <div class="page-num dark">2 / 10</div>
+</div>
+
+<!-- ══════════════════════════════════════
+     PAGE 3 — THE SOLUTION
+══════════════════════════════════════ -->
+<div class="page">
+  <div class="section-header">
+    <div class="section-tag">The Solution</div>
+    <div class="section-title">One co-pilot.<br>The entire research lifecycle.</div>
+    <div class="section-subtitle">
+      ResearchPilot is an AI-powered full-stack application that takes a researcher from raw idea all the way to a
+      publish-ready IEEE paper — with human oversight at every key stage.
+    </div>
+  </div>
+
+  <div class="section-body">
+    <div class="solution-hero">
+      <div class="solution-icon-big">🚀</div>
+      <div class="solution-hero-text">
+        <h3>AI does the heavy lifting. You stay in control.</h3>
+        <p>
+          ResearchPilot combines a React-based GUI, a FastAPI backend, and a cascade of LLM providers (Gemini → Groq → Ollama)
+          to orchestrate 8 specialised agents. Each agent handles a distinct phase of the research workflow, communicating
+          through a shared SQLite knowledge base and a real-time WebSocket stream. Researchers approve decisions at key stage
+          gates — the system teaches, it doesn't just execute.
+        </p>
+      </div>
+    </div>
+
+    <div class="value-props">
+      <div class="value-prop">
+        <div class="value-prop-icon">🔭</div>
+        <h4>Aggressive Discovery</h4>
+        <p>8+ sources: arXiv, Semantic Scholar, IEEE, CVE/NVD, GitHub, CrossRef, DBLP, web scraping. 3-level fuzzy dedup.</p>
+      </div>
+      <div class="value-prop">
+        <div class="value-prop-icon">🗺️</div>
+        <h4>Live Gap Matrix</h4>
+        <p>3D method × problem × dataset sparse matrix. Animated taxonomy tree. Novelty, feasibility and impact scoring.</p>
+      </div>
+      <div class="value-prop">
+        <div class="value-prop-icon">🧪</div>
+        <h4>Reproducible Experiments</h4>
+        <p>Auto-generates executable Python scripts, variant loops, and statistical plans ready to run locally.</p>
+      </div>
+      <div class="value-prop">
+        <div class="value-prop-icon">📝</div>
+        <h4>IEEE LaTeX Output</h4>
+        <p>Section-by-section paper generation with IEEEtran.cls, auto BibTeX, and citation chain graph.</p>
+      </div>
+      <div class="value-prop">
+        <div class="value-prop-icon">🛡️</div>
+        <h4>Adversarial Self-Review</h4>
+        <p>10-step MEGA_CRITIC: anomaly scan, claim cross-reference, self-citation audit, and multi-angle reviewer stress test.</p>
+      </div>
+      <div class="value-prop">
+        <div class="value-prop-icon">🔔</div>
+        <h4>Scooping Monitor</h4>
+        <p>Weekly scheduled arXiv scanner checks if your research area has been published — alerts before you get scooped.</p>
+      </div>
+    </div>
+
+    <img src="screenshots/discovery.png" class="solution-screenshot" style="object-fit:cover; border-radius:10px; border:1px solid #C7D2FE; display:block; width:100%;" alt="Discovery — gap matrix" />
+  </div>
+
+  <div class="page-num dark">3 / 10</div>
+</div>
+
+<!-- ══════════════════════════════════════
+     PAGE 4 — THE 8 AGENTS
+══════════════════════════════════════ -->
+<div class="page agents-page">
+  <div class="section-header">
+    <div class="section-tag">The 8 Agents</div>
+    <div class="section-title">A specialised agent for every research phase</div>
+    <div class="section-subtitle">Each agent owns one phase of the pipeline, teaches the researcher why it makes each decision, and hands off cleanly to the next.</div>
+  </div>
+
+  <div class="section-body">
+    <div class="agents-grid">
+
+      <div class="agent-card">
+        <div class="agent-num">01</div>
+        <div class="agent-icon">🔭</div>
+        <div class="agent-body">
+          <h4>Idea Scout</h4>
+          <p>7-stage discovery engine — gap matrix construction, trend detection, novelty scoring, and IdeaBrief generation across 8+ sources.</p>
+          <div class="agent-tags">
+            <span class="agent-tag">Gap Matrix</span>
+            <span class="agent-tag">Trend Detection</span>
+            <span class="agent-tag">Novelty Score</span>
+          </div>
+        </div>
+      </div>
+
+      <div class="agent-card">
+        <div class="agent-num">02</div>
+        <div class="agent-icon">📚</div>
+        <div class="agent-body">
+          <h4>Literature Agent</h4>
+          <p>Systematic search with snowballing, taxonomy building, citation chain graph, and gap confirmation against the IdeaBrief.</p>
+          <div class="agent-tags">
+            <span class="agent-tag">Snowballing</span>
+            <span class="agent-tag">Citation Graph</span>
+            <span class="agent-tag">D3 Viz</span>
+          </div>
+        </div>
+      </div>
+
+      <div class="agent-card">
+        <div class="agent-num">03</div>
+        <div class="agent-icon">📐</div>
+        <div class="agent-body">
+          <h4>Experiment Architect</h4>
+          <p>Designs protocol, research questions, variables, control conditions, and full statistical plan with sample size rationale.</p>
+          <div class="agent-tags">
+            <span class="agent-tag">RQs &amp; Hypotheses</span>
+            <span class="agent-tag">Statistical Plan</span>
+          </div>
+        </div>
+      </div>
+
+      <div class="agent-card">
+        <div class="agent-num">04</div>
+        <div class="agent-icon">⚗️</div>
+        <div class="agent-body">
+          <h4>Experiment Runner</h4>
+          <p>Auto-generates executable Python scripts from experiment specs. AutoRunEngine supports N-variant loops with quota guarding and best-result tracking.</p>
+          <div class="agent-tags">
+            <span class="agent-tag">AutoRun</span>
+            <span class="agent-tag">Variant Loop</span>
+            <span class="agent-tag">Quota Guard</span>
+          </div>
+        </div>
+      </div>
+
+      <div class="agent-card">
+        <div class="agent-num">05</div>
+        <div class="agent-icon">📓</div>
+        <div class="agent-body">
+          <h4>Scribe</h4>
+          <p>Continuous timestamped lab notebook documentation. Records decisions, rationales, results, and revisions to a structured journal.</p>
+          <div class="agent-tags">
+            <span class="agent-tag">Lab Notebook</span>
+            <span class="agent-tag">Audit Trail</span>
+          </div>
+        </div>
+      </div>
+
+      <div class="agent-card">
+        <div class="agent-num">06</div>
+        <div class="agent-icon">📈</div>
+        <div class="agent-body">
+          <h4>Analyst</h4>
+          <p>Statistical analysis of results. Regex metric parsing with LLM fallback. Gemini Vision figure evaluation with quality scores and improvement suggestions.</p>
+          <div class="agent-tags">
+            <span class="agent-tag">Figure Critic</span>
+            <span class="agent-tag">Gemini Vision</span>
+            <span class="agent-tag">Metrics</span>
+          </div>
+        </div>
+      </div>
+
+      <div class="agent-card">
+        <div class="agent-num">07</div>
+        <div class="agent-icon">✍️</div>
+        <div class="agent-body">
+          <h4>Paper Composer</h4>
+          <p>IEEE-formatted LaTeX paper generation section by section. Auto-generates BibTeX, Related Work draft, and submission checklist.</p>
+          <div class="agent-tags">
+            <span class="agent-tag">IEEEtran</span>
+            <span class="agent-tag">LaTeX</span>
+            <span class="agent-tag">BibTeX</span>
+          </div>
+        </div>
+      </div>
+
+      <div class="agent-card">
+        <div class="agent-num">08</div>
+        <div class="agent-icon">🛡️</div>
+        <div class="agent-body">
+          <h4>Reviewer</h4>
+          <p>10-step adversarial MEGA_CRITIC: anomaly scan, claim verification, self-citation audit, plus a score-gated 3-round review loop (exit at score ≥ 6).</p>
+          <div class="agent-tags">
+            <span class="agent-tag">Adversarial</span>
+            <span class="agent-tag">Score Gate</span>
+            <span class="agent-tag">3-Round Loop</span>
+          </div>
+        </div>
+      </div>
+
+    </div>
+  </div>
+
+  <div class="page-num dark">4 / 10</div>
+</div>
+
+<!-- ══════════════════════════════════════
+     PAGE 5 — HOW IT WORKS (PIPELINE)
+══════════════════════════════════════ -->
+<div class="page">
+  <div class="section-header">
+    <div class="section-tag">How It Works</div>
+    <div class="section-title">End-to-end research pipeline</div>
+    <div class="section-subtitle">Eight agents, one shared knowledge base, real-time WebSocket streaming to the GUI — with human stage gates throughout.</div>
+  </div>
+
+  <div class="pipeline-wrap">
+
+    <div class="pipeline">
+      <div class="pipeline-step">
+        <div class="pipeline-step-icon">💡</div>
+        <div class="pipeline-step-name">Idea</div>
+        <div class="pipeline-step-desc">Research domain input</div>
+      </div>
+      <div class="pipeline-step">
+        <div class="pipeline-step-icon">🔭</div>
+        <div class="pipeline-step-name">Scout</div>
+        <div class="pipeline-step-desc">Gap matrix &amp; IdeaBrief</div>
+      </div>
+      <div class="pipeline-step">
+        <div class="pipeline-step-icon">📚</div>
+        <div class="pipeline-step-name">Literature</div>
+        <div class="pipeline-step-desc">Snowball &amp; citation graph</div>
+      </div>
+      <div class="pipeline-step">
+        <div class="pipeline-step-icon">📐</div>
+        <div class="pipeline-step-name">Design</div>
+        <div class="pipeline-step-desc">Protocol &amp; stats plan</div>
+      </div>
+      <div class="pipeline-step">
+        <div class="pipeline-step-icon">⚗️</div>
+        <div class="pipeline-step-name">Run</div>
+        <div class="pipeline-step-desc">Execute &amp; collect results</div>
+      </div>
+      <div class="pipeline-step">
+        <div class="pipeline-step-icon">📊</div>
+        <div class="pipeline-step-name">Analyse</div>
+        <div class="pipeline-step-desc">Stats, figures, tables</div>
+      </div>
+      <div class="pipeline-step">
+        <div class="pipeline-step-icon">✍️</div>
+        <div class="pipeline-step-name">Write</div>
+        <div class="pipeline-step-desc">IEEE LaTeX paper</div>
+      </div>
+      <div class="pipeline-step">
+        <div class="pipeline-step-icon">🛡️</div>
+        <div class="pipeline-step-name">Review</div>
+        <div class="pipeline-step-desc">Adversarial self-critique</div>
+      </div>
+    </div>
+
+    <div class="two-col" style="margin-bottom:16px;">
+      <div class="info-box">
+        <h4>🔗 Data Sources (all free)</h4>
+        <ul>
+          <li>Semantic Scholar — paper metadata &amp; citation graph</li>
+          <li>arXiv — preprints with full-text access</li>
+          <li>CVE / NVD — security vulnerability data</li>
+          <li>GitHub — code repositories &amp; issue tracking</li>
+          <li>CrossRef / DBLP / IEEE — bibliographic metadata</li>
+          <li>Web Discovery — scraping &amp; Unpaywall</li>
+        </ul>
+      </div>
+      <div class="info-box">
+        <h4>⚡ Learning Mode Features</h4>
+        <ul>
+          <li>"Why?" buttons — rationale at every decision</li>
+          <li>Teach-back loops — confirms researcher understanding</li>
+          <li>Stage gates — approve before proceeding</li>
+          <li>Persistent research memory (SQLite)</li>
+          <li>Brief-aware query expansion across sessions</li>
+          <li>Token-optimised: 2-pass classification, 8-query limit</li>
+        </ul>
+      </div>
+    </div>
+
+    <img src="screenshots/experiments.png" style="height:160px; width:100%; object-fit:cover; border-radius:10px; border:1px solid rgba(255,255,255,0.08); display:block;" alt="Experiments — live execution log" />
+
+  </div>
+
+  <div class="page-num dark">5 / 10</div>
+</div>
+
+<!-- ══════════════════════════════════════
+     PAGE 6 — ARCHITECTURE & TECH STACK
+══════════════════════════════════════ -->
+<div class="page">
+  <div class="section-header">
+    <div class="section-tag">Architecture</div>
+    <div class="section-title">Production-grade full-stack system</div>
+    <div class="section-subtitle">Hybrid design: LLMs (Gemini 2.0 Flash → Groq → Ollama) handle planning, writing, analysis, and review. Local Python toolkit handles experiments, LaTeX compilation, and heavy data collection.</div>
+  </div>
+
+  <div class="section-body">
+
+    <div class="arch-diagram">
+      <div class="arch-layer-label">Frontend Layer</div>
+      <div class="arch-row">
+        <div class="arch-node accent">React 18 + Vite</div>
+        <div class="arch-node accent">TypeScript</div>
+        <div class="arch-node accent">WebSocket (live stream)</div>
+        <div class="arch-node accent">D3.js (force graphs)</div>
+        <div class="arch-node accent">Recharts (score viz)</div>
+        <div class="arch-node accent">14 GUI Pages</div>
+      </div>
+
+      <hr class="arch-divider" />
+
+      <div class="arch-layer-label">Backend Layer</div>
+      <div class="arch-row">
+        <div class="arch-node cyan">FastAPI + Uvicorn</div>
+        <div class="arch-node cyan">WebSocket router</div>
+        <div class="arch-node cyan">REST API (20+ routes)</div>
+        <div class="arch-node cyan">APScheduler</div>
+      </div>
+
+      <hr class="arch-divider" />
+
+      <div class="arch-layer-label">AI / LLM Cascade</div>
+      <div class="arch-row">
+        <div class="arch-node green">Gemini 2.0 Flash (primary)</div>
+        <div class="arch-node green">Groq (fallback)</div>
+        <div class="arch-node green">Ollama (local fallback)</div>
+        <div class="arch-node green">Gemini Vision (figures)</div>
+        <div class="arch-node green">Rate limiter + key rotation</div>
+      </div>
+
+      <hr class="arch-divider" />
+
+      <div class="arch-layer-label">Storage &amp; Core Library</div>
+      <div class="arch-row">
+        <div class="arch-node">SQLite + FTS5 (papers DB)</div>
+        <div class="arch-node">ResearchMemory (SQLite)</div>
+        <div class="arch-node">research_pilot/ library</div>
+        <div class="arch-node">8+ ingestion adapters</div>
+        <div class="arch-node">3-level fuzzy dedup</div>
+      </div>
+    </div>
+
+    <div class="tech-grid">
+      <div class="tech-card">
+        <div class="tech-card-icon">🐍</div>
+        <div class="tech-card-name">Python 3.11+</div>
+        <div class="tech-card-desc">Async/await, dataclasses, type hints throughout</div>
+      </div>
+      <div class="tech-card">
+        <div class="tech-card-icon">⚡</div>
+        <div class="tech-card-name">FastAPI</div>
+        <div class="tech-card-desc">REST + WebSocket, auto OpenAPI docs</div>
+      </div>
+      <div class="tech-card">
+        <div class="tech-card-icon">⚛️</div>
+        <div class="tech-card-name">React + Vite</div>
+        <div class="tech-card-desc">TypeScript SPA, hot reload, inline styles</div>
+      </div>
+      <div class="tech-card">
+        <div class="tech-card-icon">🗄️</div>
+        <div class="tech-card-name">SQLite + FTS5</div>
+        <div class="tech-card-desc">Zero-server local DB with full-text search</div>
+      </div>
+      <div class="tech-card">
+        <div class="tech-card-icon">🤖</div>
+        <div class="tech-card-name">Gemini 2.0</div>
+        <div class="tech-card-desc">Primary LLM; Vision for figure critique</div>
+      </div>
+      <div class="tech-card">
+        <div class="tech-card-icon">🌐</div>
+        <div class="tech-card-name">aiohttp</div>
+        <div class="tech-card-desc">Async HTTP for all API calls &amp; scraping</div>
+      </div>
+      <div class="tech-card">
+        <div class="tech-card-icon">📊</div>
+        <div class="tech-card-name">pandas / scipy</div>
+        <div class="tech-card-desc">Data analysis, stats, gap matrix ops</div>
+      </div>
+      <div class="tech-card">
+        <div class="tech-card-icon">🕸️</div>
+        <div class="tech-card-name">networkx / D3</div>
+        <div class="tech-card-desc">Citation graphs &amp; force-directed viz</div>
+      </div>
+    </div>
+
+  </div>
+
+  <div class="page-num dark">6 / 10</div>
+</div>
+
+<!-- ══════════════════════════════════════
+     PAGE 7 — WHAT'S BUILT TODAY
+══════════════════════════════════════ -->
+<div class="page">
+  <div class="section-header">
+    <div class="section-tag">Current Status</div>
+    <div class="section-title">What's built and running today</div>
+    <div class="section-subtitle">A fully functional alpha — full-stack GUI, all 8 agent backends, 38+ passing tests, and a live WebSocket pipeline.</div>
+  </div>
+
+  <div class="section-body">
+
+    <div class="built-grid">
+      <div class="feature-list">
+        <h4>🖥️ Frontend Pages (15 active)</h4>
+        <ul>
+          <li><span class="badge-done"></span> Dashboard — quick actions, project overview</li>
+          <li><span class="badge-done"></span> PaperSearch — live search with streaming</li>
+          <li><span class="badge-done"></span> PaperReader — PDF analysis, 9-card stream</li>
+          <li><span class="badge-done"></span> Discovery — 7-stage scout + gap matrix</li>
+          <li><span class="badge-done"></span> FocusedScout — domain-specific deep dive</li>
+          <li><span class="badge-done"></span> PaperCritic — D3 force similarity graph</li>
+          <li><span class="badge-done"></span> Experiments + AutoRun — spec → run loop</li>
+          <li><span class="badge-done"></span> FigureCritic — Gemini Vision star scores</li>
+          <li><span class="badge-done"></span> ReviewLoop — score progression, 3 rounds</li>
+          <li><span class="badge-done"></span> Monitor — APScheduler + scoop reports</li>
+          <li><span class="badge-done"></span> Chat — Co-pilot + memory panel</li>
+          <li><span class="badge-done"></span> Journal, Citations, Settings pages</li>
+        </ul>
+      </div>
+
+      <div class="feature-list">
+        <h4>⚙️ Backend Modules</h4>
+        <ul>
+          <li><span class="badge-done"></span> research_pilot/ core library (all models)</li>
+          <li><span class="badge-done"></span> All 6 ingestion adapters (arXiv, S2, CVE, GitHub, IEEE, Web)</li>
+          <li><span class="badge-done"></span> 20+ REST endpoints + WebSocket router</li>
+          <li><span class="badge-done"></span> RateLimitedClient — Gemini key rotation</li>
+          <li><span class="badge-done"></span> ChatAgent + ResearchMemory (SQLite)</li>
+          <li><span class="badge-done"></span> ValidateAgent — 3-call, ≤12k tokens</li>
+          <li><span class="badge-done"></span> AutoRunEngine — variant loops + quota guard</li>
+          <li><span class="badge-done"></span> ReviewLoop — score-gated 3-round loop</li>
+          <li><span class="badge-done"></span> FigureCritic — Gemini Vision batch eval</li>
+          <li><span class="badge-done"></span> ScoopingMonitor — weekly arXiv checker</li>
+          <li><span class="badge-done"></span> Paper Composer — assembler + LaTeX templates</li>
+          <li><span class="badge-wip"></span> AutoRun /start + /summary endpoints (WIP)</li>
+        </ul>
+      </div>
+    </div>
+
+    <div class="screenshots-row">
+      <img src="screenshots/reader.png" class="screenshot-sm" style="object-fit:cover; border-radius:10px; border:1px solid #E2E8F0;" alt="Paper Reader" />
+      <img src="screenshots/autorun.png" class="screenshot-sm" style="object-fit:cover; border-radius:10px; border:1px solid #E2E8F0;" alt="AutoRun" />
+      <img src="screenshots/chat.png"   class="screenshot-sm" style="object-fit:cover; border-radius:10px; border:1px solid #E2E8F0;" alt="Co-pilot Chat" />
+    </div>
+
+  </div>
+
+  <div class="page-num dark">7 / 10</div>
+</div>
+
+<!-- ══════════════════════════════════════
+     PAGE 8 — THE PITCH
+══════════════════════════════════════ -->
+<div class="page">
+  <div class="section-header" style="padding-bottom: 12px;">
+    <div class="section-tag">The Pitch</div>
+    <div class="section-title">Why ResearchPilot matters</div>
+  </div>
+
+  <div class="section-body" style="padding-top: 16px;">
+
+    <div class="pitch-hero">
+      <h2>Research takes too long.<br><span>We're fixing that.</span></h2>
+      <p>
+        Existing tools like Zotero, Elicit, and Semantic Scholar address individual fragments of the research workflow.
+        ResearchPilot is the first system to orchestrate the <em>entire</em> process — from blank-page idea to
+        adversarially-reviewed draft — with AI agents that teach as they work, preserving researcher
+        judgment at every decision point.
+      </p>
+    </div>
+
+    <div class="audience-grid">
+      <div class="audience-card">
+        <div class="audience-card-icon">🎓</div>
+        <h4>PhD Students &amp; Early Researchers</h4>
+        <p>Navigate the research process with a mentor-like co-pilot that explains every decision and builds your understanding.</p>
+      </div>
+      <div class="audience-card">
+        <div class="audience-card-icon">🔬</div>
+        <h4>Academic Research Groups</h4>
+        <p>Accelerate lab output, standardise literature review methodology, and catch gaps before submission.</p>
+      </div>
+      <div class="audience-card">
+        <div class="audience-card-icon">🏢</div>
+        <h4>R&amp;D Teams &amp; Institutes</h4>
+        <p>Stay ahead of the field with weekly scooping monitors, automated gap analysis, and reproducible experiment pipelines.</p>
+      </div>
+    </div>
+
+    <div class="differentiators">
+      <h4>Why ResearchPilot — not a chatbot, not a search engine</h4>
+      <div class="diff-grid">
+        <div class="diff-item">
+          <div class="diff-check">✓</div>
+          <p><strong>End-to-end, not point solution.</strong> 8 agents cover the full lifecycle in one system, sharing context through a persistent knowledge base.</p>
+        </div>
+        <div class="diff-item">
+          <div class="diff-check">✓</div>
+          <p><strong>Teaches, doesn't just execute.</strong> Every decision comes with a "Why?" explanation and teach-back loops that build researcher capability.</p>
+        </div>
+        <div class="diff-item">
+          <div class="diff-check">✓</div>
+          <p><strong>100% free data sources.</strong> No paywalled APIs — arXiv, Semantic Scholar, CVE, GitHub, CrossRef, DBLP, Unpaywall.</p>
+        </div>
+        <div class="diff-item">
+          <div class="diff-check">✓</div>
+          <p><strong>LLM-provider resilient.</strong> Gemini → Groq → Ollama cascade with per-key cooldown ensures uptime even on free-tier quotas.</p>
+        </div>
+      </div>
+    </div>
+
+  </div>
+
+  <div class="page-num dark">8 / 10</div>
+</div>
+
+<!-- ══════════════════════════════════════
+     PAGE 9 — ROADMAP
+══════════════════════════════════════ -->
+<div class="page">
+  <div class="section-header">
+    <div class="section-tag">Roadmap</div>
+    <div class="section-title">Where we're going</div>
+    <div class="section-subtitle">Built in phases — core pipeline first, then hybrid automation, then collaboration and scale.</div>
+  </div>
+
+  <div class="section-body">
+
+    <div class="two-col">
+      <div class="roadmap-timeline">
+
+        <div class="roadmap-item">
+          <div class="roadmap-dot done"></div>
+          <div class="roadmap-phase done">Phase 1 — Complete</div>
+          <div class="roadmap-title">Core Infrastructure</div>
+          <div class="roadmap-items-list">
+            <span class="roadmap-chip done">Paper models &amp; dedup</span>
+            <span class="roadmap-chip done">arXiv + SemanticScholar adapters</span>
+            <span class="roadmap-chip done">Gap matrix</span>
+            <span class="roadmap-chip done">SQLite + FTS5</span>
+            <span class="roadmap-chip done">CLI (rp scout)</span>
+          </div>
+        </div>
+
+        <div class="roadmap-item">
+          <div class="roadmap-dot done"></div>
+          <div class="roadmap-phase done">Phase 2 — Complete</div>
+          <div class="roadmap-title">Full-Stack GUI Alpha</div>
+          <div class="roadmap-items-list">
+            <span class="roadmap-chip done">FastAPI backend (20+ routes)</span>
+            <span class="roadmap-chip done">React frontend (15 pages)</span>
+            <span class="roadmap-chip done">WebSocket streaming</span>
+            <span class="roadmap-chip done">All 8 agent backends</span>
+            <span class="roadmap-chip done">20 test files · all passing</span>
+          </div>
+        </div>
+
+        <div class="roadmap-item">
+          <div class="roadmap-dot now"></div>
+          <div class="roadmap-phase now">Phase 3 — In Progress</div>
+          <div class="roadmap-title">Pipeline Completeness</div>
+          <div class="roadmap-items-list">
+            <span class="roadmap-chip now">AutoRun start/summary endpoints</span>
+            <span class="roadmap-chip now">End-to-end integration tests</span>
+            <span class="roadmap-chip now">Composer → LaTeX compilation wiring</span>
+            <span class="roadmap-chip now">GUI polish &amp; error handling</span>
+          </div>
+        </div>
+
+        <div class="roadmap-item">
+          <div class="roadmap-dot next"></div>
+          <div class="roadmap-phase next">Phase 4 — Planned</div>
+          <div class="roadmap-title">Hybrid Automation (Option C)</div>
+          <div class="roadmap-items-list">
+            <span class="roadmap-chip next">Local Python toolkit integration</span>
+            <span class="roadmap-chip next">LaTeX compilation pipeline</span>
+            <span class="roadmap-chip next">Reproducibility Docker packaging</span>
+            <span class="roadmap-chip next">Multi-paper project management</span>
+          </div>
+        </div>
+
+        <div class="roadmap-item">
+          <div class="roadmap-dot future"></div>
+          <div class="roadmap-phase future">Phase 5 — Future Vision</div>
+          <div class="roadmap-title">Collaboration &amp; Scale</div>
+          <div class="roadmap-items-list">
+            <span class="roadmap-chip">Multi-user workspace</span>
+            <span class="roadmap-chip">Journal submission assistant</span>
+            <span class="roadmap-chip">Auto related-work draft</span>
+            <span class="roadmap-chip">Conference deadline tracker</span>
+            <span class="roadmap-chip">API &amp; plugin ecosystem</span>
+          </div>
+        </div>
+
+      </div>
+
+      <div style="display:flex; flex-direction:column; gap:14px;">
+        <img src="screenshots/review_loop.png" style="height:220px; width:100%; object-fit:cover; border-radius:10px; border:1px solid #E2E8F0; flex-shrink:0; display:block;" alt="Review Loop" />
+
+        <div class="info-box">
+          <h4>🎯 Design Principles (non-negotiable)</h4>
+          <ul>
+            <li>Human oversight at every stage gate</li>
+            <li>Full transparency — rationale for every AI decision</li>
+            <li>100% free data sources forever</li>
+            <li>Works on free-tier LLM quotas</li>
+            <li>No external DB servers — SQLite only</li>
+            <li>Teach-back loops — builds researcher skill</li>
+          </ul>
+        </div>
+      </div>
+    </div>
+
+  </div>
+
+  <div class="page-num dark">9 / 10</div>
+</div>
+
+<!-- ══════════════════════════════════════
+     PAGE 10 — CLOSING / CTA
+══════════════════════════════════════ -->
+<div class="page">
+  <div class="closing-page">
+
+    <div class="closing-logo">🧠</div>
+
+    <div class="closing-title">
+      Research, <span>reimagined.</span>
+    </div>
+
+    <div class="closing-sub">
+      ResearchPilot turns months of fragmented, manual research work into a guided, transparent, AI-assisted pipeline —
+      while keeping the researcher firmly in the driver's seat.
+    </div>
+
+    <div class="cta-pills">
+      <div class="cta-pill primary">🚀 Try the Alpha</div>
+      <div class="cta-pill secondary">📂 View Source on GitHub</div>
+      <div class="cta-pill secondary">📖 Read the Spec Docs</div>
+    </div>
+
+    <img src="screenshots/monitor.png" style="width:100%; height:180px; object-fit:cover; border-radius:12px; border:1px solid rgba(255,255,255,0.1); margin-bottom:48px; position:relative; z-index:1; display:block;" alt="Scooping Monitor" />
+
+    <div class="closing-footer">
+      <div class="closing-footer-item">
+        <span>Stack</span>
+        <p>Python · FastAPI · React · SQLite</p>
+      </div>
+      <div class="closing-footer-item">
+        <span>Models</span>
+        <p>Gemini 2.0 · Groq · Ollama</p>
+      </div>
+      <div class="closing-footer-item">
+        <span>Status</span>
+        <p>Alpha — March 2026</p>
+      </div>
+      <div class="closing-footer-item">
+        <span>Tests</span>
+        <p>20 files · 0 TS errors</p>
+      </div>
+    </div>
+
+  </div>
+  <div class="page-num">10 / 10</div>
+</div>
+
+</body>
+</html>
